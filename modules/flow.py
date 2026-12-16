@@ -87,7 +87,12 @@ _LABEL_JS = r"""([label, mode, scoped]) => {
   // scoped=true: '\uc124\uc815\ucc3d \uc548'\uc5d0\uc11c\ub9cc \ucc3e\uc74c. (\uccab \uc774\ubbf8\uc9c0\uac00 \uc0dd\uae30\uba74 \uc67c\ucabd \uba54\ub274\uc5d0 '\uc774\ubbf8\uc9c0' \uac00 \uc0dd\uaca8\uc11c, \ubc94\uc704\ub97c \uc548 \uc881\ud788\uba74
   //  \uc124\uc815\ucc3d\uc758 '\uc774\ubbf8\uc9c0' \ud0ed \ub300\uc2e0 \uc67c\ucabd \uba54\ub274\ub97c \ub20c\ub7ec \uc124\uc815\ucc3d\uc774 \ub2eb\ud600 \ubc84\ub9bc \u2014 \uc2e4\uc81c \ud654\uba74\uc5d0\uc11c \ud655\uc778\ub41c \uc624\ub958)
   let ROOT = document;
-  if (scoped) {
+  if (scoped === 'menu') {
+    // 열려 있는 드롭다운 메뉴 안에서만 찾음 (2026-12: 비율·모델 드롭다운 항목은 설정창 밖 오버레이에 뜸)
+    const menus = [...document.querySelectorAll('[role=menu],[role=listbox]')].filter(m => { const b = m.getBoundingClientRect(); return b.width > 2 && b.height > 2; });
+    if (!menus.length) return null;
+    ROOT = menus[menus.length - 1];
+  } else if (scoped) {
     const radio = [...document.querySelectorAll('[role=radio]')].find(r => { const b = r.getBoundingClientRect(); return b.width > 2 && b.height > 2; });
     let box = radio;
     while (box && !/\ud06c\ub808\ub527\uc774 \uc0ac\uc6a9|credits? will be used/i.test(box.textContent || '')) box = box.parentElement;
@@ -173,6 +178,26 @@ def _current_model(page):
         return page.evaluate(_CURRENT_MODEL_JS, names)
     except Exception:
         return None
+
+
+def _set_ratio(page, ratio):
+    """비율 맞추기. 2026-12 개편: 이미지 탭은 드롭다운(버튼 aria-label '가로세로 비율: 16:9' → 메뉴 항목),
+    영상 탭은 16:9 / 9:16 라디오. 드롭다운 버튼이 보이면 그쪽, 아니면 예전처럼 라디오."""
+    trig = page.locator(S["aspect_trigger"]).locator("visible=true")
+    if not trig.count():
+        _click_label(page, S["ratio"], ratio=ratio, scoped=True)
+        return
+    pat = rf"(?<![\d:]){re.escape(ratio)}(?![\d:])"
+    cur = (trig.first.get_attribute("aria-label") or "") + " " + (trig.first.inner_text() or "")
+    if re.search(pat, cur):
+        return                                            # 이미 그 비율
+    trig.first.click()
+    browser.pause(0.6, 1.2)
+    _click_label(page, S["ratio"], ratio=ratio, scoped="menu")
+    trig = page.locator(S["aspect_trigger"]).locator("visible=true")
+    now = (trig.first.get_attribute("aria-label") or "") if trig.count() else ""
+    if now and not re.search(pat, now):
+        raise browser.SelectorNotFound(f"비율이 {ratio}(으)로 안 바뀜 (지금: {now})")
 
 
 def _open_settings(page):
@@ -374,8 +399,17 @@ def _download_video_tile(page, src, out, log):
     browser.pause(2, 3)
     try:
         browser.click(page, S["media_download_btn"])
+        # '원본 크기'가 들어 있고 업스케일 글자가 없는 항목만 누름 (2026-12 이미지 메뉴: '1K 원본 크기(1K)' / '2K 업스케일링됨' / '4K 업스케일링됨')
+        item = None
+        for cand in page.get_by_text(S["original_size_label"]).locator("visible=true").all():
+            t = (cand.inner_text() or "").lower()
+            if "업스케일" not in t and "upscal" not in t:
+                item = cand
+                break
+        if item is None:
+            raise browser.SelectorNotFound("다운로드 메뉴에서 '원본 크기' 항목을 못 찾음 (업스케일은 크레딧이 들어서 누르지 않았습니다)")
         with page.expect_download(timeout=180000) as dl:
-            page.get_by_text(S["original_size_label"]).locator("visible=true").first.click()
+            item.click()
         dl.value.save_as(str(out))
     finally:
         _back_to_grid(page)
@@ -390,7 +424,18 @@ def _download_video_tile(page, src, out, log):
 def _open_new_project(page, log):
     """새 프로젝트 열기. 2026-12 Flow 개편(나노바나나 3) 뒤로는 첫 화면에 '새 프로젝트' 버튼이 없고
     아래 'Create Image' 같은 타일을 눌러야 프로젝트 화면이 열림. 예전 버튼도 남아 있으면 그걸 씀."""
-    tries = [("새 프로젝트 버튼", lambda: browser.click(page, S["new_project"][:2], timeout=3000))]
+    def _via_projects_tab():
+        # 2026-12 실제 화면 확인: '새 프로젝트' 버튼은 홈의 '프로젝트' 탭 안에 있음 (기본 탭 '빠른 흐름' 에는 없음).
+        # 'Create Image' 타일은 홈에서 입력창만 펼칠 뿐 주소가 /project 로 안 바뀌므로 아래 타일 방법은 마지막 수단.
+        try:
+            browser.click(page, S["home_projects_tab"], timeout=4000)
+            browser.pause(1, 2)
+        except browser.SelectorNotFound:
+            pass
+        browser.click(page, S["new_project"][:2], timeout=4000)
+
+    tries = [("프로젝트 탭의 '새 프로젝트' 버튼", _via_projects_tab),
+             ("새 프로젝트 버튼", lambda: browser.click(page, S["new_project"][:2], timeout=3000))]
     for lab in ("Create Image", "이미지 만들기", "이미지 생성"):
         tries.append((f"'{lab}' 타일", lambda lab=lab: page.get_by_text(lab, exact=True).first.click(timeout=3000)))
     last = None
@@ -453,16 +498,16 @@ def _apply_settings(page, kind, params, log):
             _click_label(page, S["mode_ingredients"] if has_refs else S["mode_frames"], scoped=True)
         else:
             _click_label(page, S["tab_image"], scoped=True)
-        _click_label(page, S["ratio"], ratio=params["aspect"], scoped=True)
+        _set_ratio(page, params["aspect"])
         if kind == "video":
             m = config.VIDEO_MODELS[params["model"]]
             cur = _current_model(page)
             if cur is None:
                 raise browser.SelectorNotFound("모델 선택칸")
             if _norm(cur) != _norm(m["ui_name"]):
-                _click_label(page, [cur], mode="prefix")
+                _click_label(page, [cur], mode="prefix", scoped=True)             # 모델 드롭다운 열기 (설정창 안)
                 browser.pause(0.8, 1.5)
-                _click_label(page, [m["ui_name"]], mode="prefix")
+                _click_label(page, [m["ui_name"]], mode="prefix", scoped="menu")   # 열린 메뉴에서 고르기 (2026-12: 영상 모델은 Omni 1.2 Flash / Veo 3.1 - Lite 만 보임)
                 browser.pause(0.8, 1.5)
                 if _norm(_current_model(page) or "") != _norm(m["ui_name"]):
                     raise browser.SelectorNotFound(f"모델이 '{m['ui_name']}'로 안 바뀜")

@@ -9,7 +9,9 @@
 """
 
 FLOW = {
-    # ── 첫 화면(프로젝트 목록) ──
+    # ── 첫 화면 (2026-12 '나노바나나 3' 개편: 홈은 입력창 + '빠른 흐름'/'프로젝트' 탭) ──
+    # '새 프로젝트' 버튼은 홈의 '프로젝트' 탭 안에만 있음 → 먼저 이 탭을 눌러야 함
+    "home_projects_tab": ["role=tab[name=/프로젝트|Projects/]"],
     "close_popup": ["role=button[name=/close|닫기/i]", "[aria-label*='close' i]", "[aria-label*='닫기']"],
     "new_project": ["role=button[name=/새 프로젝트|New project/i]", "text=/새 프로젝트|New project/i",
                     "role=button[name=/add_2|add/]"],
@@ -22,7 +24,7 @@ FLOW = {
     "file_input": ["input[type='file']"],
     # 영상 결과 저장 (확인됨): 타일 열기 → 상단 download 아이콘 → 메뉴(270p GIF / 720p 원본 크기 / 1080p / 4K 업스케일·50크레딧) → '원본 크기'
     "media_download_btn": "button[aria-label='미디어 다운로드']",
-    "original_size_label": "원본 크기",      # 크레딧 안 드는 항목. 4K 업스케일(50크레딧)은 절대 누르지 말 것
+    "original_size_label": "원본 크기",      # 크레딧 안 드는 항목 (2026-12 이미지 메뉴: '1K 원본 크기(1K)' / '2K 업스케일링됨' / '4K 업스케일링됨'). 업스케일은 절대 누르지 말 것
     "back_btn": "button[aria-label*='뒤로']",
     "clear_prompt": "[aria-label='프롬프트 지우기']",   # 프롬프트 상자의 ✕ (참조 이미지·글 전부 지움, 확인됨)
     "add_to_prompt": "프롬프트에 추가",   # 패널에서 파일을 고르면 나타나는 버튼 — 눌러야 입력칸에 붙고 패널이 닫힘 (확인됨)
@@ -37,10 +39,13 @@ FLOW = {
     "mode_frames": ["프레임", "Frames"],
     "mode_ingredients": ["소재", "Ingredients"],
     "ratio": ["{ratio}"],                   # 9:16
-    "resolution": ["{res}"],                # 720p / 360p
+    # 이미지 탭의 비율은 라디오가 아니라 드롭다운 (aria-label '가로세로 비율: 16:9' → 메뉴 항목 '16:9 와이드스크린'). 영상 탭은 16:9/9:16 라디오 그대로.
+    "aspect_trigger": "button.aspect-ratio-menu-trigger",
+    "resolution": ["{res}"],                # 720p / 360p (Veo 3.1 Lite 는 화질 선택 없음)
     "outputs": ["x{n}"],                    # x1 ~ x4
     # '생성 시 48 크레딧이 사용됩니다' — 실제 화면은 숫자가 <a> 안에 들어 있어 text= 로는 못 잡음 → :has-text 사용
-    "cost_text": "span:has-text('크레딧이 사용'), span:has-text('credits will be used'), span:has-text('credit will be used')",
+    # (2026-12 확인: <flow-credit-cost-label><span><span>생성 시 <a>0 크레딧</a>이 사용됩니다)
+    "cost_text": "flow-credit-cost-label, span:has-text('크레딧이 사용'), span:has-text('credits will be used'), span:has-text('credit will be used')",
 
     # ── 결과물 ──
     "result_video": "video",
