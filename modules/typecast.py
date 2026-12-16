@@ -6,11 +6,27 @@
      (필재로 쓸 때는 그 프로젝트의 목소리를 한 번 필재로 바꿔 두면 됨)
   2) 매번: 기존 글 지우기 → 대본 붙여넣기(문장마다 줄바꿈) → MP3 + SRT 다운로드
 """
+import re
+
 import config
 from modules import browser, settings
 from modules.selectors import TYPECAST as S
 
 LAST_COST = None          # 마지막 다운로드 때 결제 창에 표시된 크레딧
+
+
+def _en(url):
+    """타입캐스트 주소를 영어 화면(/en/)으로. 코드가 찾는 글자(Create new · Download · Credit deduction …)가 전부 영어 기준인데,
+    크롬이 한국어(/ko/)로 열면 '새로 만들기'·'다운로드' 로 보여서 전부 어긋남 (2026-12 실제 화면 확인: /en/ 주소는 그대로 열림)."""
+    return re.sub(r"(typecast\.ai)/[a-z]{2}(?:-[A-Za-z]+)?/", r"\1/en/", url, count=1)
+
+
+def _force_english(page, log):
+    u = page.url
+    if "typecast.ai" in u and _en(u) != u:
+        log("  타입캐스트 화면 언어를 영어로 바꿈 (코드가 영어 글자를 찾음)")
+        page.goto(_en(u), wait_until="domcontentloaded")
+        browser.pause(3, 5)
 
 
 def _click_text(page, labels, timeout=8000):
@@ -84,7 +100,7 @@ def _open_project(page, log):
         _create_project(page, log)
         return
     log("  작업 프로젝트 열기")
-    page.goto(saved, wait_until="domcontentloaded")
+    page.goto(_en(saved), wait_until="domcontentloaded")
     browser.pause(4, 6)
 
 
@@ -176,6 +192,7 @@ def _prepare(page, lines, voice, log):
     page.set_viewport_size({"width": 920, "height": 900})
     from modules import login
     login.ensure_typecast(page, log)          # 로그인 전이면 저장된 구글 계정으로 자동 로그인
+    _force_english(page, log)                 # 한국어(/ko/)로 열렸으면 영어(/en/)로
     _dismiss_popups(page, log)
     _open_project(page, log)
     _dismiss_popups(page, log)
