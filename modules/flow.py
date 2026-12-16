@@ -387,6 +387,29 @@ def _download_video_tile(page, src, out, log):
 
 
 # ───────────────────────── 설정창 ─────────────────────────
+def _open_new_project(page, log):
+    """새 프로젝트 열기. 2026-12 Flow 개편(나노바나나 3) 뒤로는 첫 화면에 '새 프로젝트' 버튼이 없고
+    아래 'Create Image' 같은 타일을 눌러야 프로젝트 화면이 열림. 예전 버튼도 남아 있으면 그걸 씀."""
+    tries = [("새 프로젝트 버튼", lambda: browser.click(page, S["new_project"][:2], timeout=3000))]
+    for lab in ("Create Image", "이미지 만들기", "이미지 생성"):
+        tries.append((f"'{lab}' 타일", lambda lab=lab: page.get_by_text(lab, exact=True).first.click(timeout=3000)))
+    last = None
+    for name, act in tries:
+        try:
+            act()
+        except Exception as e:
+            last = e
+            continue
+        log(f"  Flow: {name} 누름")
+        try:
+            page.wait_for_url("**/project/**", timeout=30000)
+            return
+        except Exception as e:
+            last = RuntimeError(f"{name} 를 눌렀지만 프로젝트 화면(/project)이 안 열림 (지금 주소 {page.url})")
+            break
+    raise last or RuntimeError("새 프로젝트를 여는 버튼을 못 찾음")
+
+
 def _ensure_project(page, log):
     """작업 화면이 아니면: 기억해 둔 MCP 전용 Flow 프로젝트로 가거나, 새 프로젝트를 만들어 기억."""
     if "/project" in page.url and "/edit/" not in page.url:
@@ -404,8 +427,7 @@ def _ensure_project(page, log):
         pass
     log("  Flow 새 프로젝트 만들기 (다음부터 이 프로젝트를 계속 씀)")
     try:
-        browser.click(page, S["new_project"])
-        page.wait_for_url("**/project/**", timeout=30000)
+        _open_new_project(page, log)
     except Exception as e:
         try:
             from modules import diagnose
