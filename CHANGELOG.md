@@ -1,5 +1,13 @@
 # 변경 내역
 
+## 1.0.8
+- **로그인 단계 보강**: `setup_check` 가 Flow · 타입캐스트에 더해 **Flow Music** 도 점검. `wait_for_login`(최대 45초)을 주면 ❌ 사이트가 있을 때 크롬 창을 꺼내 두고 5초마다 그 사이트만 다시 확인 → 사용자가 로그인하면 말로 알리지 않아도 자동 통과.
+- 설치 직후 자동화용 크롬이 처음 켜질 때 Flow Music 탭도 함께 열림.
+- **Flow Music 자동 로그인**: 로그인 전 화면이면 '시작하기' → 'Google로 계속하기' → 저장된(지정) 구글 계정 선택. 비밀번호·권한 동의가 나오면 멈추고 사용자가 직접 함. `music_create` 도 시작할 때 같은 판정을 씀.
+  (실제 화면에서 확인한 것: 로그인 후 홈이 채팅 화면이 되고 `Chat message` 입력칸이 보임, 로그인 전 '시작하기' → 'Google로 계속하기'. **못 해 본 것**: 계정 선택 이후 자동 로그인 전체 흐름.)
+- **사이트별 구글 계정 지정**: 새 도구 `set_google_account(site, email)` (flow | typecast | flowmusic) → `settings.json` 의 `google_account_<site>` 에 저장. `config.GOOGLE_ACCOUNT_FLOWMUSIC` 추가. Flow 는 예전처럼 계정 전환은 못 하고 다르면 멈춤.
+- 위 새 도구는 크레딧이 안 들어서 Claude Code 허용 목록(자동 허용)에 들어감.
+
 ## 1.0.7
 - **음악 만들기 추가: `music_create`** (구글 Flow Music, `flowmusic.app`). 'Producer' AI 에게 채팅으로 곡을 부탁하고, 올라온 곡 카드의 ⋯ → Download → MP3/M4A/WAV 로 저장.
   `format`(mp3|m4a|wav) · `save_dir` 지원. 새 파일 `modules/flowmusic.py`, 화면 요소는 `selectors.py` 의 `FLOWMUSIC`.

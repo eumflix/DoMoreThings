@@ -81,3 +81,4 @@ TYPECAST_VOICES = {"무료 계정": [["Jaejun", "재준"]], "유료 계정": [["
 GOOGLE_ACCOUNT_HINT = ""
 GOOGLE_ACCOUNT_TYPECAST = ""       # 비우면 맨 위 계정. settings.json 의 google_account_typecast 가 우선
 GOOGLE_ACCOUNT_FLOW = ""
+GOOGLE_ACCOUNT_FLOWMUSIC = ""      # 비우면 맨 위 계정. settings.json 의 google_account_flowmusic 이 우선

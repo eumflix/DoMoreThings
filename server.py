@@ -33,7 +33,9 @@ INSTRUCTIONS = """이미지·그림·일러스트·사진·배경·썸네일, �
 
 처음 한 번: 도구가 '[처음 설정 필요]'라고 하면 그 안내대로 한다.
 - 설정 점검이 필요하면 '처음이라 이미지·음성 도구 설정부터 할게요 (크레딧 안 듦)'라고 알리고 setup_check 를 부른다.
-  ❌ 가 있으면 화면에 나타난 크롬 창에서 사용자가 직접 로그인하게 쉬운 말로 안내한다. 끝났다고 하면 다시 setup_check.
+  처음엔 setup_check(wait_for_login=40) 로 부른다: ❌ 사이트가 있으면 크롬 창을 꺼내 두고 40초 동안 자동으로 다시 확인한다.
+  ❌ 가 남으면 화면에 나타난 크롬 창에서 사용자가 직접 로그인하게 쉬운 말로 안내한다 (Flow · 타입캐스트 · Flow Music 세 곳). 끝났다고 하면 다시 setup_check.
+  사이트마다 다른 구글 계정을 쓰겠다고 하면 set_google_account(site, email) 로 저장한다 (flow | typecast | flowmusic).
 - 크레딧 확인 방식을 정해야 하면 사용자에게 '만들 때마다 예상 크레딧을 보고 허용할지 / 묻지 말고 만든 뒤 알려 줄지' 묻고
   set_preferences 로 저장한다.
 - 설정이 끝나면 하던 작업을 그대로 이어서 한다 (사용자에게 다시 요청하게 하지 않는다).
@@ -324,6 +326,20 @@ async def flow_create(kind: Literal["image", "video"], prompt: str, aspect: str 
     q = guard.take_quote(q["id"], "flow", q["credits"])
     return _job_result(await asyncio.to_thread(_start_flow, q, True, wait_seconds))
 
+
+
+@tool
+async def set_google_account(site: Literal["flow", "typecast", "flowmusic"], email: str):
+    """사이트별로 쓸 구글 계정 지정 (크레딧 0). 예: Flow 는 a@gmail.com, 타입캐스트는 b@gmail.com.
+    email 이 빈 문자열이면 지정 해제(구글 계정 선택 화면의 맨 위 계정). 이 PC 의 settings.json 에만 저장됨.
+    타입캐스트·Flow Music 은 지정 계정으로 자동 선택. Flow 는 계정 전환이 안 되므로 다르면 멈추고 사용자가 직접 바꿔야 함."""
+    from modules import settings
+    e = (email or "").strip().lower()
+    if e and ("@" not in e or " " in e):
+        raise ToolError("이메일 형식이 아닙니다 (예: name@gmail.com).")
+    settings.set(f"google_account_{site}", e)
+    settings.set("setup_done", False)             # 계정이 바뀌면 다음 설정 점검에서 다시 확인
+    return f"{site} 계정: {e or '지정 안 함 (맨 위 계정)'} — setup_check 로 다시 점검해 주세요."
 
 
 # ───────────────────────── Flow Music ─────────────────────────
@@ -710,11 +726,13 @@ async def browser_status():
 
 
 @tool
-async def setup_check():
+async def setup_check(wait_for_login: int = 0):
     """처음 설정 점검 (크레딧 0): ffmpeg · 자동화용 크롬 · Flow 로그인 · 타입캐스트 로그인 · 크레딧 확인 방식.
-    로그인이 안 돼 있으면 크롬 창을 화면에 꺼내 두고 무엇을 하면 되는지 알려 줌. 다 되면 창을 다시 숨김."""
+    로그인이 안 돼 있으면 크롬 창을 화면에 꺼내 두고 무엇을 하면 되는지 알려 줌. 다 되면 창을 다시 숨김.
+    wait_for_login: 로그인 안 된 사이트가 있을 때 사용자가 로그인할 때까지 기다릴 초(최대 45). 처음 설정 때 40 정도로 부르면 왕복이 줄어듦."""
     from modules import setup_check as sc
-    jid = jobs.submit("setup", lambda job, log: job.update(text=sc.run(log)) or {}, "설정 점검")
+    w = max(0, min(int(wait_for_login), 45))      # ❌ 인 사이트를 이 시간(초) 동안 5초마다 다시 확인 (그 사이 사용자가 로그인)
+    jid = jobs.submit("setup", lambda job, log: job.update(text=sc.run(log, w)) or {}, "설정 점검")
     job = await asyncio.to_thread(jobs.wait, jid, 55)
     if job.get("error"):
         raise ToolError(f"설정 점검 실패: {job['error']}")

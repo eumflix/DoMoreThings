@@ -1,4 +1,4 @@
-"""처음 설정 점검: ffmpeg · 크롬 · Flow 로그인 · 타입캐스트 로그인 · 크레딧 확인 방식.
+"""처음 설정 점검: ffmpeg · 크롬 · Flow / 타입캐스트 / Flow Music 로그인 · 크레딧 확인 방식.
 
 - 크레딧이 드는 버튼은 절대 누르지 않음. 비밀번호·인증번호도 입력하지 않음.
 - 로그인이 필요하면 크롬 창을 화면에 꺼내 두고 '이 창에서 직접 로그인' 하라고 안내함.
@@ -37,6 +37,24 @@ def _flow(log):
         return NO, "Flow 로그인 필요: 꺼내 둔 크롬 창의 Flow 탭에서 구글 계정으로 로그인해 주세요."
 
 
+def _flowmusic(log):
+    with browser.attach(config.FLOWMUSIC_URL, config.FLOWMUSIC_HOSTS) as page:
+        if "flowmusic" not in page.url:
+            page.goto(config.FLOWMUSIC_URL, wait_until="domcontentloaded")
+        page.wait_for_timeout(3000)
+        if login._flowmusic_logged_in(page):
+            return OK, "Flow Music 로그인됨"
+        try:
+            login.ensure_flowmusic(page, log)
+            if login._flowmusic_logged_in(page):
+                return OK, "Flow Music 로그인됨 (저장된 구글 계정으로 자동 로그인)"
+        except login.LoginNeeded as e:
+            return NO, f"Flow Music 로그인 필요: {e}"
+        except Exception as e:
+            return NO, f"Flow Music 확인 실패: {e}"
+        return NO, "Flow Music 로그인 필요: 꺼내 둔 크롬 창의 Flow Music 탭에서 구글 계정으로 로그인해 주세요."
+
+
 def _typecast(log):
     with browser.attach(config.TYPECAST_URL, config.TYPECAST_HOSTS) as page:
         if "typecast.ai" not in page.url:
@@ -55,7 +73,35 @@ def _typecast(log):
                     "(처음 가입이면 약관 동의까지 직접).")
 
 
-def run(log=print):
+SITES = (("Flow", _flow), ("타입캐스트", _typecast), ("Flow Music", _flowmusic))
+
+
+def _wait_for_logins(rows, wait, log):
+    """❌ 인 사이트가 있으면 창을 꺼내 두고 wait 초 동안 5초마다 그 사이트만 다시 확인 (사용자가 로그인하면 자동 통과)."""
+    import time
+    bad = [r[0] for r in rows if r[0] in dict(SITES) and r[1] == NO]
+    if not bad or wait <= 0:
+        return rows
+    try:
+        chrome.show(True)
+    except Exception as e:
+        log(f"  창 꺼내기 실패: {e}")
+    fns = dict(SITES)
+    t0 = time.time()
+    while bad and time.time() - t0 < wait:
+        time.sleep(5)
+        for name in list(bad):
+            try:
+                st, msg = fns[name](lambda *_a, **_k: None)
+            except Exception:
+                continue
+            if st == OK:
+                rows = [(n, st, msg) if n == name else (n, s, m) for n, s, m in rows]
+                bad.remove(name)
+    return rows
+
+
+def run(log=print, wait=0):
     rows = []
     rows.append(("Python", OK, f"Python {sys.version.split()[0]}"))
     rows.append(("ffmpeg", *_ffmpeg()))
@@ -65,11 +111,12 @@ def run(log=print):
         try:
             msg = chrome.start(visible=False)
             rows.append(("크롬", OK, msg.split(".")[0]))
-            for name, fn in (("Flow", _flow), ("타입캐스트", _typecast)):
+            for name, fn in SITES:
                 try:
                     rows.append((name, *fn(log)))
                 except Exception as e:
                     rows.append((name, NO, f"확인 실패: {e}"))
+            rows = _wait_for_logins(rows, wait, log)
         except Exception as e:
             rows.append(("크롬", NO, str(e)))
     need_prefs = prefs.mode() is None
@@ -78,7 +125,7 @@ def run(log=print):
     else:
         rows.append(("크레딧 확인 방식", OK, prefs.text().replace("\n", " / ")))
 
-    login_bad = any(r[0] in ("Flow", "타입캐스트", "크롬") and r[1] == NO for r in rows)
+    login_bad = any(r[0] in ("Flow", "타입캐스트", "Flow Music", "크롬") and r[1] == NO for r in rows)
     from modules import settings
     settings.set("setup_done", not login_bad)      # 로그인까지 통과해야 생성 도구가 열림
     window = ""
@@ -93,7 +140,8 @@ def run(log=print):
         lines += ["", "할 일: 화면에 꺼낸 '자동화용 크롬' 창에서 ❌ 표시된 사이트에 직접 로그인해 주세요.",
                   "  - 비밀번호·인증번호는 사용자가 직접 입력합니다 (도구는 입력하지 않음).",
                   "  - 한 번 로그인하면 이 크롬 프로필에 저장돼서 다음부터는 자동입니다.",
-                  "  - 다 했으면 Claude 에게 '다시 점검해 줘' 라고 하세요.",
+                  "  - 다 했으면 Claude 에게 '다시 점검해 줘' 라고 하세요 (대기 중에 로그인하면 자동으로 통과됩니다).",
+                  "  - 사이트마다 다른 구글 계정을 쓰려면 Claude 에게 '타입캐스트는 ○○@gmail.com 으로 써 줘' 처럼 말하면 됩니다.",
                   "참고: Flow 는 크레딧이 있는 구글 AI 요금제가 필요하고, 타입캐스트 무료 요금제는 목소리·프로젝트 수 제한이 있습니다."]
     elif window:
         lines.append(window)

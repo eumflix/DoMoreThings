@@ -231,6 +231,47 @@ def _verify_flow_account(page, log):
                           "(이 확인을 끄려면 settings.json 에 \"google_account_flow\": \"\" 를 적으세요)")
 
 
+def _flowmusic_logged_in(page):
+    """Flow Music 은 로그인하면 홈이 곧바로 채팅 화면(/session/…)이 되고 입력칸 'Chat message' 가 보임 (2026-12 확인)."""
+    try:
+        return page.locator("[aria-label='Chat message']").locator("visible=true").count() > 0
+    except Exception:
+        return False
+
+
+def ensure_flowmusic(page, log=print):
+    """Flow Music 로그인 화면이면 '시작하기' → 'Google로 계속하기' → 저장된(지정) 구글 계정 선택.
+    비밀번호·권한 동의는 입력하지 않고, 그런 화면이 나오면 LoginNeeded 로 멈춤.
+    (홈 → 시작하기 → 'Google로 계속하기' 창까지는 실제 화면에서 확인함. 계정 선택 이후는 아직 못 돌려 봄.)"""
+    if "flowmusic" not in page.url and "accounts.google.com" not in page.url:
+        page.goto(config.FLOWMUSIC_URL, wait_until="domcontentloaded")
+    t0 = time.time()
+    while time.time() - t0 < 12:                       # 로그인돼 있으면 홈이 채팅 화면으로 넘어감
+        if "accounts.google.com" in page.url or _flowmusic_logged_in(page):
+            break
+        page.wait_for_timeout(700)
+    if _flowmusic_logged_in(page):
+        return
+    if "accounts.google.com" not in page.url:
+        log("  Flow Music: 로그인 전 화면 → 자동 로그인 시도")
+        _click_text(page, ["나중에", "Not now"], timeout=1500)             # 쿠키 배너: 필수 아닌 쿠키 거절
+        if not _click_text(page, ["시작하기", "로그인", "Get started", "Log in"], timeout=5000):
+            raise LoginNeeded("Flow Music 에서 '시작하기'/'로그인' 버튼을 못 찾았습니다. 자동화용 크롬에서 직접 로그인해 주세요.")
+        page.wait_for_timeout(1500)
+        if not _click_text(page, ["Google로 계속하기", "Continue with Google"], timeout=6000):
+            raise LoginNeeded("Flow Music 에서 'Google로 계속하기' 를 못 찾았습니다. 자동화용 크롬에서 직접 로그인해 주세요.")
+        page.wait_for_timeout(2500)
+    if "accounts.google.com" in page.url:
+        _pick_google_account(page, log, site="flowmusic")
+    t0 = time.time()
+    while time.time() - t0 < 30:
+        if _flowmusic_logged_in(page):
+            log("  Flow Music: 로그인 완료")
+            return
+        page.wait_for_timeout(1000)
+    raise LoginNeeded("Flow Music 로그인이 끝나지 않았습니다. 자동화용 크롬 화면을 확인해 주세요.")
+
+
 def ensure_flow(page, log=print):
     """Flow 로그인 + 지정 계정 확인."""
     _ensure_flow(page, log)

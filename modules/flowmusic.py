@@ -49,9 +49,16 @@ def _ensure_chat(page, log):
         page.wait_for_timeout(5000)
         if _logged_in(page):
             return
-    raise MusicLoginNeeded("Flow Music 에 로그인돼 있지 않은 것 같습니다 (채팅 입력칸이 안 보임). "
-                           "자동화용 크롬(show_browser)에서 flowmusic.app 에 한 번만 직접 로그인해 주세요 "
-                           "(그 뒤로는 저장돼서 자동으로 됩니다). 비밀번호·권한 동의는 이 도구가 입력하지 않습니다.")
+    try:                                               # 저장된(지정) 구글 계정으로 자동 로그인 시도
+        from modules import login
+        login.ensure_flowmusic(page, log)
+        if _logged_in(page):
+            return
+    except Exception as e:
+        raise MusicLoginNeeded(f"Flow Music 에 로그인돼 있지 않습니다: {e}\n"
+                               "자동화용 크롬(show_browser)에서 flowmusic.app 에 한 번만 직접 로그인해 주세요 "
+                               "(그 뒤로는 저장돼서 자동으로 됩니다). 비밀번호·권한 동의는 이 도구가 입력하지 않습니다.")
+    raise MusicLoginNeeded("Flow Music 에 로그인돼 있지 않은 것 같습니다 (채팅 입력칸이 안 보임). 자동화용 크롬에서 직접 로그인해 주세요.")
 
 
 def _last_chat_text(page):

@@ -50,7 +50,7 @@ def start(visible=False):
     w, h = config.WINDOW_SIZE
     subprocess.Popen([exe, "--remote-debugging-port=9222", "--no-first-run", "--no-default-browser-check",
                       f"--user-data-dir={config.CHROME_PROFILE}", f"--window-position={x},{y}",
-                      f"--window-size={w},{h}", *BG_FLAGS, config.FLOW_URL, config.TYPECAST_URL])
+                      f"--window-size={w},{h}", *BG_FLAGS, config.FLOW_URL, config.TYPECAST_URL, config.FLOWMUSIC_URL])
     import time
     for _ in range(30):
         if running():
