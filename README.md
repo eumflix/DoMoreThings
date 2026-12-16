@@ -30,7 +30,7 @@
 **업데이트**: `UPDATE.bat` 더블클릭 → Claude Code 를 껐다 켜기. 설정·기록·만든 파일은 그대로 남습니다.
 Claude 에게 "스튜디오 버전 확인해 줘" 라고 하면 새 버전이 있는지 알려 줍니다.
 
-**지우기**: `claude mcp remove studio --scope user` 후 폴더 삭제. 자동화용 크롬 로그인 정보는 `%LOCALAPPDATA%\studio_mcp_chrome` 에 있습니다.
+**지우기**: `claude mcp remove studio --scope user` 후 폴더 삭제. `~/.claude/CLAUDE.md` 의 `studio-mcp` 안내 블록도 지워 주세요. 자동화용 크롬 로그인 정보는 `%LOCALAPPDATA%\studio_mcp_chrome` 에 있습니다.
 
 ## Claude Code 전용
 만든 파일을 PC 에서 바로 다루고 편집까지 이어 가야 해서 **Claude Code 에서만** 동작합니다.
@@ -55,6 +55,10 @@ Claude 에게 "스튜디오 버전 확인해 줘" 라고 하면 새 버전이 �
 ## 결과를 프로젝트 폴더로 (save_dir)
 견적 도구에 `save_dir`(절대 경로)을 넣으면 결과를 그 폴더에도 복사합니다. 예: 웹앱의 `C:/myapp/public/images`.
 원본은 항상 `outputs/` 에 남습니다. Claude Code 라면 Claude 에게 "만든 이미지를 public/images 에 넣어 줘"라고만 해도 됩니다.
+
+## Claude 가 도구를 잊지 않게
+설치하면(그리고 서버가 켜질 때마다) `~/.claude/CLAUDE.md` 에 '이 PC 에는 이미지·영상·음성 생성 도구가 있다'는 짧은 안내를 넣습니다.
+Claude Code 는 도구가 많으면 일부를 숨겨 두는데, 이 안내가 없으면 Claude 가 '이미지 생성 도구가 없다'고 답할 수 있어서입니다.
 
 ## 허용 창
 - 설치하면 크레딧이 안 드는 도구(견적·상태 확인·설정 점검 등)는 허용 창 없이 돌도록 Claude Code 허용 목록(`~/.claude/settings.json`)에 자동으로 넣습니다.

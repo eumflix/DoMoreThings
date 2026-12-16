@@ -88,6 +88,8 @@ def main():
             print("완료 (모든 폴더의 Claude Code 에서 쓸 수 있습니다)")
             from modules import cc_perms, prefs  # noqa: E402
             cc_perms.apply_mode(prefs.mode() or "confirm")   # 크레딧 안 드는 도구는 허용 창 없이
+            from modules import cc_memory  # noqa: E402
+            cc_memory.ensure()                                # Claude 가 '도구 없음'이라고 하지 않게
         else:
             problems.append("Claude Code 등록에 실패했습니다. 직접 실행: "
                             f'claude mcp add studio --scope user -- "{sys.executable}" "{HERE / "server.py"}"')

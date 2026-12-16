@@ -65,6 +65,13 @@ CODE_ONLY_MSG = ("이 도구는 Claude Code 에서만 씁니다 (만든 파일�
 
 mcp = MCPServer("studio", instructions=INSTRUCTIONS)
 
+if not config.MOCK:          # Claude 가 도구를 잊지 않게 전역 메모에 안내 (이미 있으면 그대로)
+    try:
+        from modules import cc_memory
+        cc_memory.ensure()
+    except Exception:
+        pass
+
 
 def _client_ok(ctx):
     """Claude Code 에서 온 요청인지. 앱 이름을 모르면 막지 않음. STUDIO_ALLOWED_CLIENTS 로 더 허용 가능 ('*' = 모두)."""
