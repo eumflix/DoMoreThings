@@ -176,14 +176,34 @@ def _ensure_typecast(page, log=print):
     raise LoginNeeded("타입캐스트 로그인이 끝나지 않았습니다. 자동화용 크롬 화면을 확인해 주세요.")
 
 
-def _flow_logged_in(page):
-    if "/project" in page.url:
-        return True
-    try:
-        return page.get_by_role("button", name="새 프로젝트").count() > 0 or \
-               page.get_by_role("button", name="New project").count() > 0
-    except Exception:
-        return False
+def _flow_logged_in(page, wait=8):
+    """Flow 에 로그인돼 있는지. 화면이 자주 바뀌어서 여러 신호로 판단 (몇 초 기다리며 확인).
+    - 작업 화면(/project) · '새 프로젝트' 버튼 · 구글 계정 버튼(aria-label 에 이메일) → 로그인됨
+    - 구글 로그인 화면 · 소개(/about) · '로그인'/'Sign in' 버튼 → 안 됨"""
+    import re
+    signin = re.compile(r"^\s*(로그인|Sign in|Sign In)\s*$")
+    t0 = time.time()
+    while True:
+        u = page.url
+        if "accounts.google.com" in u:
+            return False
+        if "/project" in u:
+            return True
+        try:
+            if page.get_by_role("button", name=re.compile("새 프로젝트|New project", re.I)).count():
+                return True
+            if page.locator("[aria-label*='@']").count():          # 오른쪽 위 구글 계정 버튼
+                return True
+            if "/about" not in u and not (page.get_by_role("link", name=signin).count()
+                                          or page.get_by_role("button", name=signin).count()):
+                # 로그인 버튼이 없고 만들기 입력칸이 보이면 로그인된 첫 화면
+                if page.locator("textarea, [contenteditable='true'], input[type='text']").locator("visible=true").count():
+                    return True
+        except Exception:
+            pass
+        if time.time() - t0 > wait:
+            return False
+        page.wait_for_timeout(700)
 
 
 _flow_checked = False

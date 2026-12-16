@@ -403,8 +403,18 @@ def _ensure_project(page, log):
     except browser.SelectorNotFound:
         pass
     log("  Flow 새 프로젝트 만들기 (다음부터 이 프로젝트를 계속 씀)")
-    browser.click(page, S["new_project"])
-    page.wait_for_url("**/project/**", timeout=30000)
+    try:
+        browser.click(page, S["new_project"])
+        page.wait_for_url("**/project/**", timeout=30000)
+    except Exception as e:
+        try:
+            from modules import diagnose
+            diagnose.run(None, log, error=f"새 프로젝트 만들기 실패: {e}")
+        except Exception:
+            pass
+        raise SettingsError("Flow 첫 화면이 바뀌어서 '새 프로젝트' 버튼을 못 찾았습니다. "
+                            "임시 해결: 크롬 창(show_browser)의 Flow 에서 프로젝트를 하나 직접 만들어 열어 두면 그 프로젝트를 계속 씁니다. "
+                            f"진단 파일을 {config.ROOT / 'diagnose'} 에 저장했으니 개발자에게 보내 주세요.")
     browser.pause(3, 5)
     settings.set("flow_project_url", page.url.split("?")[0])
 
