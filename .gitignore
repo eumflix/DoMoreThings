@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+settings.json
+data/
+outputs/
+diagnose/
+.claude/settings.local.json
