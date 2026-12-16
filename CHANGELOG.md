@@ -1,5 +1,14 @@
 # 변경 내역
 
+## 1.0.7
+- **음악 만들기 추가: `music_create`** (구글 Flow Music, `flowmusic.app`). 'Producer' AI 에게 채팅으로 곡을 부탁하고, 올라온 곡 카드의 ⋯ → Download → MP3/M4A/WAV 로 저장.
+  `format`(mp3|m4a|wav) · `save_dir` 지원. 새 파일 `modules/flowmusic.py`, 화면 요소는 `selectors.py` 의 `FLOWMUSIC`.
+- 실제 화면에서 확인한 것: 로그인 후 홈 → `/session/<id>` 채팅, 입력칸 `Chat message`, 곡 요청 한 번에 30초 곡 1개가 올라옴(`Rainy Afternoon`),
+  곡 카드 ⋯ 버튼의 aria-label `More options for <제목>`, 메뉴 `Download ▸ M4A / MP3 / WAV / As stems`.
+- **확인 못 한 것**: 실제 파일 받기(`Download` 뒤 브라우저 다운로드 이벤트)는 PC 에 파일이 생겨서 직접 눌러 보지 않음 — 첫 사용 때 확인 필요.
+  곡 생성이 크레딧을 쓰는지도 화면에서 못 찾아서 크레딧 보호는 아직 없음. Producer 가 곡 대신 되물으면 시간 초과로 멈춤(마지막 글을 오류에 담아 줌).
+- 로그인(구글 계정 연결)은 사람이 자동화용 크롬에서 한 번만 직접 함. 도구는 비밀번호·권한 동의를 입력하지 않음.
+
 ## 1.0.6
 - **타입캐스트 화면 언어를 영어(`/en/`)로 고정.** 코드가 찾는 글자(`Create new` · `Download` · `Credit deduction` · `Change` …)가 전부 영어 기준인데,
   크롬이 한국어(`/ko/`)로 열면 '새로 만들기'·'다운로드'로 보여서 프로젝트 만들기·다운로드가 어긋남 (실제 화면 확인: `/en/editor/…` 주소는 영어로 그대로 열리고,

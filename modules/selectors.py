@@ -53,6 +53,21 @@ FLOW = {
     "error_text": ["text=/실패|오류|Failed|couldn't|policy/i"],
 }
 
+FLOWMUSIC = {
+    # 2026-12 실제 화면 확인 (www.flowmusic.app): 곡은 'Producer' AI 와 채팅으로 만듦. 홈 → /session/<id> 채팅 화면.
+    "chat_box": ["[aria-label='Chat message']", "[role='textbox'][aria-label*='Message' i]"],
+    "send_btn": "button[aria-label='Send message']",
+    # 채팅에 올라오는 곡 카드의 ⋯ 버튼. aria-label 이 'More options for <곡 제목>' (카드 맨 아래 플레이어에도 숨은 사본이 있어서 보이는 것만 씀)
+    "song_more": "button[aria-label^='More options for ']",
+    "song_more_prefix": "More options for ",
+    # ⋯ 메뉴: Remix / Open in editor / New side chat / Edit details / Share / Publish / Download ▸ / Add to playlist / … / Delete
+    "download_item": "Download",
+    # Download ▸ 하위 메뉴: M4A · MP3 · WAV · As stems  (글자 그대로 눌러야 함. 'Delete' 와 가깝게 붙어 있으니 반드시 정확히 일치로)
+    "formats": {"mp3": "MP3", "m4a": "M4A", "wav": "WAV"},
+    # 로그인 전 첫 화면: '로그인' / '가입하기' 버튼, '시작하기' → 'Google로 계속하기'
+    "logged_out_labels": ["로그인", "가입하기", "Log in", "Sign up"],
+}
+
 TYPECAST = {
     # 글자로 찾는 버튼들 (보이는 글자 그대로, 대소문자 무시)
     "cookie_labels": ["DECLINE ALL", "ACCEPT", "모두 거부", "동의"],

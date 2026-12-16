@@ -33,6 +33,8 @@ MOCK = os.environ.get("STUDIO_MOCK", "0") == "1"
 CDP_URL = "http://127.0.0.1:9222"
 FLOW_URL = "https://flow.google.com/"
 FLOW_HOSTS = ("flow.google.com", "labs.google")
+FLOWMUSIC_URL = "https://www.flowmusic.app/"
+FLOWMUSIC_HOSTS = ("flowmusic.app",)
 TYPECAST_HOSTS = ("typecast.ai",)
 TYPECAST_URL = "https://app.typecast.ai/en/dashboard"   # 영어 화면 고정: 코드가 찾는 글자(Create new · Download …)가 영어 기준 (한국어 /ko/ 는 '새로 만들기'·'다운로드')
 # 자동화용 크롬 프로필 (로그인 유지). 평소 쓰는 크롬과 분리된 전용 프로필.

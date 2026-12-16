@@ -58,6 +58,8 @@ INSTRUCTIONS = """이미지·그림·일러스트·사진·배경·썸네일, �
 - 대화가 끊겼거나 '이어서 해 줘'면 list_batches → batch_status 로 보고, 남은 항목만 batch_resume_quote(확인 모드) 또는
   batch_resume(보고 모드)로 이어 간다. 이미 만든 항목은 다시 만들지 않는다.
 - 결과물 개수(outputs)를 늘리면 크레딧이 배로 든다. 사용자가 원할 때만 늘린다.
+- 음악·노래·배경음악은 music_create (구글 Flow Music). 장르·분위기·악기·길이·보컬 유무를 프롬프트에 구체적으로 적는다 (되물음 방지).
+  처음 한 번은 사용자가 자동화용 크롬의 flowmusic.app 에 직접 로그인해야 한다.
 - 막히면 show_browser 로 크롬 창을 꺼내 사용자에게 화면을 확인하게 하고, diagnose_browser 로 진단 파일을 남긴다."""
 
 CODE_ONLY_MSG = ("이 도구는 Claude Code 에서만 씁니다 (만든 파일을 PC 에서 바로 다루고 편집까지 이어 가야 해서). "
@@ -322,6 +324,31 @@ async def flow_create(kind: Literal["image", "video"], prompt: str, aspect: str 
     q = guard.take_quote(q["id"], "flow", q["credits"])
     return _job_result(await asyncio.to_thread(_start_flow, q, True, wait_seconds))
 
+
+
+# ───────────────────────── Flow Music ─────────────────────────
+@tool
+async def music_create(prompt: str, format: Literal["mp3", "m4a", "wav"] = "mp3", save_dir: str = "", wait_seconds: int = 50):
+    """음악·노래·배경음악 만들기 (구글 Flow Music: 'Producer' AI 에게 채팅으로 부탁해 곡 하나를 만들어 파일로 저장).
+    prompt: 장르·분위기·악기·길이·보컬 유무를 처음부터 구체적으로 (영어 권장). 가사가 필요하면 직접 지은 오리지널 가사를 넣을 것.
+      Producer 가 곡 대신 되물으면 곡이 안 올라와 시간 초과로 멈추고, 화면의 마지막 글을 오류에 담아 줌.
+    format: mp3|m4a|wav. save_dir: 결과를 이 폴더에도 복사 (절대 경로). 원본은 outputs 에 보관.
+    로그인은 사람이 한 번 (자동화용 크롬의 flowmusic.app). 크레딧 표시는 아직 화면에서 확인 못 해서 크레딧 보호는 안 걸려 있음.
+    wait_seconds 안에 끝나면 결과 경로를, 아니면 작업 id 를 돌려줌 → job_status."""
+    _need()
+    if config.MOCK:
+        raise RuntimeError("연습 모드에서는 음악 만들기를 지원하지 않습니다.")
+    from modules.batch import check_save_dir, copy_out
+    sd = check_save_dir(save_dir)
+
+    def run(job, log):
+        from modules import flowmusic
+        files, title = flowmusic.generate(prompt, _out_base("music"), format, log)
+        files = [str(f) for f in files] + copy_out(files, sd, log)
+        log(f"곡 '{title}' 완료 (크레딧 표시는 확인 못 함)")
+        return {"files": files}
+    jid = jobs.submit("music", run, f"Flow Music: {prompt[:50]}")
+    return _job_result(await asyncio.to_thread(jobs.wait, jid, max(0, min(int(wait_seconds), 55))), with_thumbs=False)
 
 
 # ───────────────────────── 타입캐스트 ─────────────────────────
