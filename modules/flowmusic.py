@@ -25,7 +25,17 @@ class MusicLoginNeeded(RuntimeError):
 
 
 def _songs(page):
-    return page.locator(S["song_more"]).locator("visible=true")
+    # 하단 재생 바에도 같은 이름의 ⋯ 버튼이 있어서(마지막으로 잡히면 바 안에서 클릭이 가로채임) 재생 바 안의 것은 뺀다
+    return page.locator(f"{S['song_more']}:not([class*='player'] *)").locator("visible=true")
+
+
+def _song_links(page):
+    """화면에 보이는 곡 링크(/song/<id>) 목록 (중복 없이, 순서 유지)."""
+    try:
+        hs = page.evaluate("() => [...document.querySelectorAll('a[href^=\"/song/\"]')].map(a => a.getAttribute('href'))")
+    except Exception:
+        return []
+    return list(dict.fromkeys(hs))
 
 
 def _logged_in(page):
@@ -68,14 +78,37 @@ def _last_chat_text(page):
         return ""
 
 
+def _open_more(page, more):
+    """곡 카드의 ⋯ 를 누름. 하단 재생 바가 가리면(클릭 가로채기) 가운데로 스크롤해서 다시 시도."""
+    try:
+        more.click(timeout=8000)
+        return
+    except Exception:
+        pass
+    more.evaluate("el => el.scrollIntoView({block: 'center'})")
+    page.wait_for_timeout(500)
+    try:
+        more.click(timeout=8000)
+        return
+    except Exception:
+        pass
+    # 마지막 수단: 재생 바를 잠깐 클릭 대상에서 빼고 누름
+    page.add_style_tag(content="[class*='player-left'] { pointer-events: none !important; }")
+    more.click(timeout=8000)
+
+
 def generate(prompt, out_base, fmt="mp3", log=print):
     """곡 하나 만들기 → [파일 경로]. out_base: 확장자 없는 경로. fmt: mp3 | m4a | wav."""
     fmt = (fmt or "mp3").lower()
     if fmt not in S["formats"]:
         raise ValueError(f"fmt 는 {list(S['formats'])} 중 하나")
     with browser.attach(config.FLOWMUSIC_URL, config.FLOWMUSIC_HOSTS) as page:
+        try:
+            page.bring_to_front()                        # 백그라운드 탭이면 화면 갱신·클릭이 멈출 수 있어서
+        except Exception:
+            pass
         _ensure_chat(page, log)
-        before = _songs(page).count()
+        before = _song_links(page)
         box = browser.find(page, S["chat_box"])
         box.click()
         box.fill(prompt)
@@ -84,26 +117,32 @@ def generate(prompt, out_base, fmt="mp3", log=print):
         log("  Producer 에게 부탁 보냄, 곡 기다리는 중…")
 
         t0 = time.time()
+        href = None
         while time.time() - t0 < MUSIC_TIMEOUT:
             time.sleep(4)
-            if _songs(page).count() > before:
+            new = [h for h in _song_links(page) if h not in before]
+            if new:
+                href = new[0]
                 break
-        else:
+        if not href:
             raise TimeoutError(f"{MUSIC_TIMEOUT}초 안에 곡이 안 올라왔습니다. Producer 가 되물었을 수 있어요.\n"
                                f"화면 마지막 글: {_last_chat_text(page)}")
         browser.pause(3, 5)                              # 카드가 올라온 직후엔 오디오가 덜 준비됐을 수 있어서 잠깐
-
-        more = _songs(page).last
-        label = more.get_attribute("aria-label") or ""
-        title = label[len(S["song_more_prefix"]):] if label.startswith(S["song_more_prefix"]) else "song"
-        log(f"  새 곡: {title}")
-        more.click()
+        log(f"  새 곡: {href}")
+        # 채팅 카드의 ⋯ 는 재생 바·라이브러리 패널과 겹쳐서 클릭이 가로채이는 일이 있어, 곡 페이지에서 내려받는다
+        page.goto(config.FLOWMUSIC_URL.rstrip("/") + href, wait_until="domcontentloaded")
+        page.wait_for_timeout(5000)
+        try:
+            title = page.title().split(" - ")[0].split(" | ")[0].strip() or "song"
+        except Exception:
+            title = "song"
+        page.get_by_role("button", name="More options", exact=True).first.click(timeout=15000)
         browser.pause(0.6, 1.2)
-        page.get_by_role("menuitem", name=S["download_item"]).locator("visible=true").first.click()
+        page.get_by_role("menuitem", name=S["download_item"]).locator("visible=true").first.click(timeout=15000)
         browser.pause(0.6, 1.2)
         out = out_base.with_suffix("." + fmt)
         with page.expect_download(timeout=180000) as dl:
-            page.get_by_text(S["formats"][fmt], exact=True).locator("visible=true").first.click()
+            page.get_by_text(S["formats"][fmt], exact=True).locator("visible=true").first.click(timeout=15000)
         dl.value.save_as(str(out))
         if out.stat().st_size < 10_000:
             raise RuntimeError("받은 곡 파일이 너무 작거나 비정상입니다")
