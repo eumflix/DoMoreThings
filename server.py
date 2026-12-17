@@ -60,6 +60,10 @@ INSTRUCTIONS = """이미지·그림·일러스트·사진·배경·썸네일, �
 - 대화가 끊겼거나 '이어서 해 줘'면 list_batches → batch_status 로 보고, 남은 항목만 batch_resume_quote(확인 모드) 또는
   batch_resume(보고 모드)로 이어 간다. 이미 만든 항목은 다시 만들지 않는다.
 - 결과물 개수(outputs)를 늘리면 크레딧이 배로 든다. 사용자가 원할 때만 늘린다.
+- 더빙·내레이션·음성을 만들 때: 타입캐스트가 연결돼 있으면(setup_check 에서 ✅) 먼저 사용자에게 '타입캐스트가 연결되어 있습니다.
+  타입캐스트로 목소리를 생성할까요?' 하고 묻는다. 사용자가 '아니'(또는 거절)면 '기본 모델로 생성하겠습니다'라고 알리고
+  gemini_tts_create (구글 AI 스튜디오 제미나이 TTS, 무료)로 만든다. 타입캐스트가 연결 안 돼 있으면 묻지 않고 바로 기본 모델.
+  기본 모델 키가 없다는 오류가 나면 사용자에게 aistudio.google.com/apikey 에서 무료 키를 받아 달라고 해서 api_key 로 한 번 넘긴다.
 - 음악·노래·배경음악은 music_create (구글 Flow Music). 장르·분위기·악기·길이·보컬 유무를 프롬프트에 구체적으로 적는다 (되물음 방지).
   처음 한 번은 사용자가 자동화용 크롬의 flowmusic.app 에 직접 로그인해야 한다.
 - 막히면 show_browser 로 크롬 창을 꺼내 사용자에게 화면을 확인하게 하고, diagnose_browser 로 진단 파일을 남긴다."""
@@ -460,6 +464,24 @@ async def typecast_create(text: str, voice: str | None = None, make_srt: bool = 
     q = _tc_quote_obj(text, voice, make_srt, save_dir)
     q = guard.take_quote(q["id"], "typecast", q["credits"])
     return _job_result(await asyncio.to_thread(_start_typecast, q, True, wait_seconds))
+
+
+
+@tool
+async def gemini_tts_create(text: str, voice: str = "Kore", style: str = "", api_key: str = "", save_dir: str = ""):
+    """기본 음성·내레이션·더빙 만들기 (구글 AI 스튜디오 제미나이 TTS, 무료·크레딧 0). 타입캐스트 대신 쓰는 기본 모델.
+    text: 읽을 대본 (한국어 가능, 길면 한 번에 오래 걸리거나 무료 한도에 걸릴 수 있으니 문단 단위로).
+    voice: 제미나이 목소리 이름 (Kore, Puck, Charon, Zephyr, Fenrir, Aoede …). style: 말투 지시 (예: '차분하고 따뜻하게 읽어 줘').
+    api_key: 처음 한 번만 — aistudio.google.com/apikey 의 무료 키. 주면 이 PC 의 settings.json 에 저장.
+    save_dir: 결과 wav 를 이 폴더에도 복사 (절대 경로). 자막(SRT)은 만들지 않음."""
+    from modules import gemini_tts, settings
+    from modules.batch import check_save_dir, copy_out
+    if api_key.strip():
+        settings.set("gemini_api_key", api_key.strip())
+    sd = check_save_dir(save_dir)
+    out = _out_base("gemini_tts").with_suffix(".wav")
+    await asyncio.to_thread(gemini_tts.generate, text, out, voice, style)
+    return "만든 파일:\n  " + "\n  ".join([str(out)] + copy_out([out], sd))
 
 
 
