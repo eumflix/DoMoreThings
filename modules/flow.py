@@ -76,6 +76,18 @@ def _visible_last(page, s):
     return None
 
 
+def _error_count(page):
+    """화면에 보이는 실패 문구 개수 (새로 늘었는지 비교용)."""
+    n = 0
+    for sel in S["error_text"]:
+        for el in page.locator(sel).all():
+            try:
+                n += el.is_visible()
+            except Exception:
+                pass
+    return n
+
+
 def _norm(s):
     """대시(-–—), 특수 공백 차이를 없앤 비교용 글자."""
     return re.sub(r"\s+", " ", re.sub(r"[‐-―−]", "-", s.replace("\xa0", " "))).strip().lower()
@@ -491,6 +503,12 @@ def _apply_settings(page, kind, params, log):
     n = int(params.get("outputs", 1))
     has_refs = bool(params.get("ref_images"))
     has_res = False
+    if not page.locator(S["settings_chip"][0]).locator("visible=true").count():
+        # 2026-12 Flow 에이전트(채팅) 개편: 설정 칩이 없고 입력창이 채팅. 이미지는 프롬프트 문장으로 개수·비율을 지정함.
+        if kind != "image":
+            raise SettingsError("새 Flow 채팅 화면에서는 영상 설정을 아직 자동으로 못 맞춥니다 (이미지만 지원).")
+        params["_agent"] = True
+        return None
     try:
         _open_settings(page)
         if kind == "video":
@@ -606,7 +624,15 @@ def generate_image(params, out_base, approved_per_item, log=print):
         _attach_refs(page, params.get("ref_images") or [], log)
         css = S["result_image"]
         before = _media_srcs(page, css)
-        _submit_prompt(page, params["prompt"], log)
+        prompt = params["prompt"]
+        if params.get("_agent"):
+            nb = page.locator("button[aria-label='새 채팅']").locator("visible=true")
+            if nb.count():                      # 앞 대화 내용이 섞이지 않게 새 채팅에서 시작
+                nb.first.click()
+                browser.pause(1, 2)
+            prompt = f"Generate exactly {n} image{'s' if n > 1 else ''} at {params['aspect']} aspect ratio. {prompt}"
+        err0 = _error_count(page)
+        _submit_prompt(page, prompt, log)
         t0 = time.time()
         while time.time() - t0 < config.FLOW_GEN_TIMEOUT:
             time.sleep(5)
@@ -619,10 +645,8 @@ def generate_image(params, out_base, approved_per_item, log=print):
                 browser.pause(2, 4)
                 return [_save_image(page, src, out_base.parent / f"{out_base.name}_{i}")
                         for i, src in enumerate(sorted(new)[:n], 1)]
-            for sel in S["error_text"]:
-                loc = page.locator(sel)
-                if loc.count() and loc.first.is_visible():
-                    raise RuntimeError("Flow 가 생성 실패를 표시했습니다: " + loc.first.inner_text()[:120])
+            if _error_count(page) > err0:       # 예전 실패 타일은 무시, 새로 생긴 실패만
+                raise RuntimeError("Flow 가 생성 실패를 표시했습니다")
         raise TimeoutError(f"{config.FLOW_GEN_TIMEOUT}초 안에 결과가 안 나왔습니다")
     finally:
         ctx.__exit__(None, None, None)
