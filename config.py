@@ -44,6 +44,8 @@ CHROME_PROFILE = Path(os.environ.get("STUDIO_CHROME_PROFILE") or
                       (_LA / "video_pipeline_chrome" if (_LA / "video_pipeline_chrome").exists() else _LA / "studio_mcp_chrome"))
 # 백그라운드: 크롬 창을 화면 밖 이 위치에 둠 (show_browser 로 꺼내 볼 수 있음)
 OFFSCREEN_POS = (-2400, -2400)
+# 작업이 없는 채로 이 분이 지나면 자동화용 크롬을 끔 (평소 쓰는 크롬은 건드리지 않음). 0 이면 끄지 않음. 환경변수 STUDIO_CHROME_IDLE_MIN.
+CHROME_IDLE_CLOSE_MIN = int(os.environ.get("STUDIO_CHROME_IDLE_MIN") or 5)
 WINDOW_SIZE = (1400, 1000)
 
 # ── 사람처럼 천천히 (초) ──

@@ -80,7 +80,15 @@ def _ensure_worker():
 
 def _loop():
     while True:
-        jid, fn = _q.get()
+        try:
+            jid, fn = _q.get(timeout=(config.CHROME_IDLE_CLOSE_MIN * 60) or None)
+        except queue.Empty:           # 작업 없이 한참 지남 → 자동화용 크롬 끄기
+            try:
+                from modules import chrome
+                chrome.stop_if_hidden()
+            except Exception:
+                pass
+            continue
         job = _jobs[jid]
         if job["status"] == "cancelled":
             continue

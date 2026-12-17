@@ -82,6 +82,23 @@ def status():
             "typecast_open": any(any(h in t["url"] for h in config.TYPECAST_HOSTS) for t in tabs)}
 
 
+def stop_if_hidden():
+    """자동화용 크롬(9222 포트, 전용 프로필)만 끔. 화면에 꺼내 둔 상태(로그인 중)면 그대로 둠. 껐으면 True."""
+    if not running():
+        return False
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        br = p.chromium.connect_over_cdp(config.CDP_URL)
+        pages = [pg for c in br.contexts for pg in c.pages]
+        s = br.new_browser_cdp_session()
+        if pages:
+            b = pages[0].context.new_cdp_session(pages[0]).send("Browser.getWindowForTarget")["bounds"]
+            if b.get("left", 0) > -1000 and b.get("top", 0) > -1000:
+                return False
+        s.send("Browser.close")
+    return True
+
+
 def show(visible=True):
     """창을 화면 안으로 꺼내거나(visible=True) 화면 밖으로 숨김."""
     if not running():
