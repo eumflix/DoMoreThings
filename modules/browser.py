@@ -23,6 +23,9 @@ def attach(url, url_contains):
         from playwright.sync_api import sync_playwright
     except ImportError:
         raise RuntimeError("playwright 가 설치되지 않았습니다:  pip install playwright")
+    from modules import chrome
+    if not chrome.running():          # 놀다가 자동으로 꺼졌으면 여기서 다시 켬 (로그인은 프로필에 남아 있음)
+        chrome.start(visible=False)
     with sync_playwright() as p:
         try:
             br = p.chromium.connect_over_cdp(config.CDP_URL)
