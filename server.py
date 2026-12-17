@@ -62,8 +62,8 @@ INSTRUCTIONS = """이미지·그림·일러스트·사진·배경·썸네일, �
 - 결과물 개수(outputs)를 늘리면 크레딧이 배로 든다. 사용자가 원할 때만 늘린다.
 - 더빙·내레이션·음성을 만들 때: 타입캐스트가 연결돼 있으면(setup_check 에서 ✅) 먼저 사용자에게 '타입캐스트가 연결되어 있습니다.
   타입캐스트로 목소리를 생성할까요?' 하고 묻는다. 사용자가 '아니'(또는 거절)면 '기본 모델로 생성하겠습니다'라고 알리고
-  gemini_tts_create (구글 AI 스튜디오 제미나이 TTS, 무료)로 만든다. 타입캐스트가 연결 안 돼 있으면 묻지 않고 바로 기본 모델.
-  기본 모델 키가 없다는 오류가 나면 사용자에게 aistudio.google.com/apikey 에서 무료 키를 받아 달라고 해서 api_key 로 한 번 넘긴다.
+  gemini_tts_create (구글 AI 스튜디오 제미나이 TTS 웹, 무료)로 만든다. 타입캐스트가 연결 안 돼 있으면 묻지 않고 바로 기본 모델.
+  기본은 AI 스튜디오 웹 화면(크롬)으로 만들어 API 키가 필요 없다. 'AI 스튜디오에 로그인이 안 돼 있습니다' 가 나오면 show_browser 로 크롬을 꺼내 aistudio.google.com 에 로그인하게 안내한다.
 - 음악·노래·배경음악은 music_create (구글 Flow Music). 장르·분위기·악기·길이·보컬 유무를 프롬프트에 구체적으로 적는다 (되물음 방지).
   처음 한 번은 사용자가 자동화용 크롬의 flowmusic.app 에 직접 로그인해야 한다.
 - 막히면 show_browser 로 크롬 창을 꺼내 사용자에게 화면을 확인하게 하고, diagnose_browser 로 진단 파일을 남긴다."""
@@ -468,20 +468,29 @@ async def typecast_create(text: str, voice: str | None = None, make_srt: bool = 
 
 
 @tool
-async def gemini_tts_create(text: str, voice: str = "Kore", style: str = "", api_key: str = "", save_dir: str = ""):
-    """기본 음성·내레이션·더빙 만들기 (구글 AI 스튜디오 제미나이 TTS, 무료·크레딧 0). 타입캐스트 대신 쓰는 기본 모델.
-    text: 읽을 대본 (한국어 가능, 길면 한 번에 오래 걸리거나 무료 한도에 걸릴 수 있으니 문단 단위로).
-    voice: 제미나이 목소리 이름 (Kore, Puck, Charon, Zephyr, Fenrir, Aoede …). style: 말투 지시 (예: '차분하고 따뜻하게 읽어 줘').
-    api_key: 처음 한 번만 — aistudio.google.com/apikey 의 무료 키. 주면 이 PC 의 settings.json 에 저장.
+async def gemini_tts_create(text: str, voice: str = "Charon", style: str = "", api_key: str = "", save_dir: str = ""):
+    """기본 음성·내레이션·더빙 만들기 (구글 AI 스튜디오 제미나이 TTS, 크레딧 0). 타입캐스트 대신 쓰는 기본 모델.
+    기본은 자동화용 크롬으로 aistudio.google.com '음성 생성' 웹 화면을 조작해 만든다 (로그인한 구글 계정의 웹 사용량, API 키 불필요).
+    웹이 막히면 API 키가 있을 때만 API 로 대신 만든다.
+    text: 읽을 대본 (한국어 가능). <laugh> <gasp> 같은 표정 태그를 넣을 수 있음. 길면 문단 단위로 나눠서.
+    voice: 목소리 이름 (Charon, Puck, Kore, Zephyr, Fenrir, Aoede … 2,000개 이상 검색 가능). style: 말투 지시 (예: '차분하고 따뜻하게 읽어 줘').
+    api_key: (선택) aistudio.google.com/apikey 의 무료 키. 주면 이 PC 의 settings.json 에 저장되어 웹이 막힐 때 대체로 쓰임.
     save_dir: 결과 wav 를 이 폴더에도 복사 (절대 경로). 자막(SRT)은 만들지 않음."""
-    from modules import gemini_tts, settings
+    from modules import gemini_tts, gemini_web, settings
     from modules.batch import check_save_dir, copy_out
     if api_key.strip():
         settings.set("gemini_api_key", api_key.strip())
     sd = check_save_dir(save_dir)
     out = _out_base("gemini_tts").with_suffix(".wav")
-    await asyncio.to_thread(gemini_tts.generate, text, out, voice, style)
-    return "만든 파일:\n  " + "\n  ".join([str(out)] + copy_out([out], sd))
+    note = ""
+    try:
+        await asyncio.to_thread(gemini_web.generate, text, out, voice, style)
+    except Exception as e:
+        if not gemini_tts.get_key():
+            raise RuntimeError(f"AI 스튜디오 웹으로 만들지 못했습니다: {e}")
+        note = f"\n(웹 생성 실패 → API 키로 대신 만듦: {str(e)[:120]})"
+        await asyncio.to_thread(gemini_tts.generate, text, out, voice, style)
+    return "만든 파일:\n  " + "\n  ".join([str(out)] + copy_out([out], sd)) + note
 
 
 
