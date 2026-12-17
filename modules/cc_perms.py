@@ -9,7 +9,7 @@ P = "mcp__studio__"
 FREE = ["flow_quote", "typecast_quote", "batch_quote", "batch_resume_quote", "batch_status", "list_batches",
         "job_status", "cancel_job", "list_outputs", "credit_summary", "list_options", "get_preferences",
         "set_preferences", "setup_check", "studio_version", "start_browser", "show_browser", "browser_status",
-        "diagnose_browser", "set_google_account"]
+        "diagnose_browser", "set_google_account", "voice_engines", "set_gemini_key", "gemini_tts_create"]
 CREATE = ["flow_create", "typecast_create", "batch_create", "batch_resume"]
 GENERATE = ["flow_generate", "typecast_generate", "batch_generate"]       # 사전 확인 모드의 '확인 버튼' → 절대 자동 허용 안 함
 

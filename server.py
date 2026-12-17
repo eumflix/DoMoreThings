@@ -19,7 +19,7 @@ from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 from modules import guard, jobs  # noqa: E402
 
 INSTRUCTIONS = """이미지·그림·일러스트·사진·배경·썸네일, 짧은 영상 클립, 음성(내레이션·TTS)을 실제로 만들어 파일로 저장하는 도구입니다.
-(구글 Flow = 이미지·영상, 타입캐스트 = 한국어 음성. 크레딧이 듭니다.)
+(구글 Flow = 이미지·영상, 타입캐스트 = 한국어 음성, 기본 모델 = 구글 AI 스튜디오 제미나이 TTS(무료). 타입캐스트·Flow 는 크레딧이 듭니다.)
 
 사용자는 이 도구가 있다는 걸 몰라도 됩니다. 평소처럼 대화하다가 필요하면 Claude 가 스스로 판단해 씁니다.
 - '○○ 이미지(그림·사진) 만들어 줘', '영상으로 만들어 줘', '읽어 줘·내레이션 넣어 줘' 같은 요청은 물론이고,
@@ -52,6 +52,16 @@ INSTRUCTIONS = """이미지·그림·일러스트·사진·배경·썸네일, �
 [사후 보고 모드 report]
 - 견적 없이 flow_create / typecast_create / batch_create 로 바로 만들고, 끝나면 한 줄로 결과와 쓴 크레딧만 알린다.
   하루 상한을 넘으면 도구가 멈추니 그때만 사용자에게 알린다.
+
+[음성 만들기 — 타입캐스트 / 기본 모델(제미나이 TTS)]
+음성(내레이션·더빙·TTS)을 만들기 전에 먼저 voice_engines 를 부른다 (크레딧 0).
+- 타입캐스트가 연결돼 있으면 사용자에게 먼저 묻는다: '타입캐스트가 연결되어 있습니다. 타입캐스트로 목소리를 생성할까요?'
+  · 예 → 기존대로 typecast_* (모드에 따라 견적/바로 만들기).
+  · 아니 → '기본 모델로 생성하겠습니다'라고 알리고 gemini_tts_create (구글 AI 스튜디오 제미나이 TTS, 무료, 크레딧 0).
+- 타입캐스트가 연결돼 있지 않으면 묻지 말고 곧바로 기본 모델(gemini_tts_create)로 만든다.
+- 사용자가 처음부터 '타입캐스트로' 또는 '기본 모델로'라고 정해 말했으면 묻지 않는다.
+- 기본 모델에 키가 없으면(voice_engines 가 알려 줌) 사용자에게 https://aistudio.google.com/apikey 에서 무료 키를 만들어 알려 달라고 안내하고 set_gemini_key 로 저장한 뒤 이어서 만든다.
+- 같은 대화에서 한 번 정해지면 다시 묻지 않는다 (사용자가 바꾸자고 할 때만).
 
 공통
 - 여러 건(예: 캐릭터 + 장면 여러 개 + 내레이션)은 묶음(batch_*)으로. ref_images 에 "item:<앞 항목 id>" 를 쓰면
@@ -461,6 +471,76 @@ async def typecast_create(text: str, voice: str | None = None, make_srt: bool = 
     q = guard.take_quote(q["id"], "typecast", q["credits"])
     return _job_result(await asyncio.to_thread(_start_typecast, q, True, wait_seconds))
 
+
+
+# ───────────────────────── 기본 음성 모델 (제미나이 TTS) ─────────────────────────
+@tool
+async def voice_engines():
+    """음성 만들기 전에 부르는 확인 (크레딧 0): 타입캐스트가 연결돼 있는지, 기본 모델(제미나이 TTS)에 키가 있는지."""
+    from modules import gemini_tts, setup_check as sc
+    if config.MOCK:
+        tc, why = True, "연습 모드"
+    else:
+        def run(job, log):
+            ico, msg = sc._typecast(log)
+            return {"ok": ico == sc.OK, "msg": msg}
+        jid = jobs.submit("voice_engines", run, "타입캐스트 연결 확인")
+        job = await asyncio.to_thread(jobs.wait, jid, 55)
+        r = job.get("result") or {}
+        tc, why = bool(r.get("ok")), r.get("msg") or job.get("error") or "확인 못 함"
+    gm = gemini_tts.has_key()
+    return (f"타입캐스트: {'연결됨' if tc else '연결 안 됨'} ({why})\n"
+            f"기본 모델(제미나이 TTS): {'키 있음 — 바로 사용 가능' if gm else '키 없음 — https://aistudio.google.com/apikey 에서 무료 발급 후 set_gemini_key'}\n"
+            + ("→ 사용자에게 '타입캐스트가 연결되어 있습니다. 타입캐스트로 목소리를 생성할까요?' 라고 먼저 물을 것." if tc
+               else "→ 타입캐스트가 없으니 묻지 말고 기본 모델(gemini_tts_create)로 만들 것."))
+
+
+@tool
+async def set_gemini_key(api_key: str):
+    """기본 음성 모델(제미나이 TTS)용 구글 AI 스튜디오 API 키 저장 (크레딧 0). 키는 이 PC 의 settings.json 에만 저장됨.
+    발급: https://aistudio.google.com/apikey (무료). 빈 문자열이면 지움."""
+    from modules import settings
+    k = (api_key or "").strip()
+    if k and (" " in k or len(k) < 20):
+        raise ToolError("API 키 형식이 아닙니다 (공백 없이 한 줄, 보통 AIza 로 시작).")
+    settings.set("gemini_api_key", k)
+    return "제미나이 키를 저장했습니다." if k else "제미나이 키를 지웠습니다."
+
+
+@tool
+async def gemini_tts_create(text: str, voice: str | None = None, style: str | None = None, make_srt: bool = True,
+                            save_dir: str = "", wait_seconds: int = 50):
+    """음성·내레이션·더빙·TTS 를 기본 모델로 만들기 (구글 AI 스튜디오 제미나이 TTS, 무료·크레딧 0).
+    타입캐스트가 연결돼 있으면 먼저 사용자에게 '타입캐스트로 만들까요?' 묻고, 아니라고 했거나 연결이 없을 때 이 도구를 쓴다.
+    text: 읽을 대본 (줄바꿈=문장 구분, 없으면 . ? ! 로 나눔). voice: 제미나이 목소리 이름 (기본 Kore; Puck·Charon·Zephyr·Fenrir·Leda·Aoede·Orus·Callirrhoe·Sulafat).
+    style: 말투 지시 (예: '차분하고 따뜻하게 읽어 줘'). make_srt: 문장별 자막도. save_dir: 결과를 이 폴더에도 복사 (절대 경로).
+    키가 없으면 안내와 함께 멈춤 → set_gemini_key."""
+    _need()
+    from modules import gemini_tts, typecast
+    from modules.batch import check_save_dir, copy_out
+    if not gemini_tts.has_key() and not config.MOCK:
+        raise RuntimeError("기본 모델(제미나이 TTS)에 쓸 구글 AI 스튜디오 키가 없습니다. https://aistudio.google.com/apikey 에서 "
+                           "무료로 만들어 알려 주시면 set_gemini_key 로 저장합니다.")
+    lines = typecast.split_lines(text)
+    if not lines:
+        raise ValueError("대본을 적어 주세요")
+    sd = check_save_dir(save_dir)
+
+    def run(job, log):
+        base = _out_base("gemini_tts")
+        mp3, sp = base.with_suffix(".mp3"), (base.with_suffix(".srt") if make_srt else None)
+        if config.MOCK:
+            from modules import mock
+            mock.typecast_generate(lines, mp3, sp, 0, log=log)
+        else:
+            gemini_tts.generate(lines, mp3, sp, log=log, voice=voice, style=style)
+        files = [mp3] + ([sp] if sp and sp.exists() else [])
+        files = [str(f) for f in files] + copy_out(files, sd, log)
+        guard.record("gemini_tts", 0, None, job["id"], files)
+        log("기본 모델(제미나이 TTS)로 완료 · 크레딧 0")
+        return {"files": files}
+    jid = jobs.submit("gemini_tts", run, f"제미나이 TTS {typecast.count_chars(lines)}자")
+    return _job_result(await asyncio.to_thread(jobs.wait, jid, max(0, min(int(wait_seconds), 55))), with_thumbs=False)
 
 
 # ───────────────────────── 묶음 ─────────────────────────
