@@ -239,7 +239,9 @@ def _close_overlays(page):
         browser.pause(0.6, 1.0)
 
 
-_THUMBS_JS = """() => { const tb = document.querySelector('[role=textbox][aria-label*="만들고 싶으신가요"]'); let c = tb;
+_THUMBS_JS = """() => { const tb = document.querySelector('[role=textbox][aria-label*="만들고 싶으신가요"]')
+    || document.querySelector('[role=textbox][aria-label*="목표를 설명"]')
+    || document.querySelector('.ProseMirror[role=textbox]') || document.querySelector('[role=textbox]'); let c = tb;
   for (let i = 0; i < 6 && c; i++) { if (c.querySelector("[aria-label='설정 트리거']")) break; c = c.parentElement; }
   return c ? [...c.querySelectorAll('img')].filter(i => i.getBoundingClientRect().width > 8).length : -1; }"""
 

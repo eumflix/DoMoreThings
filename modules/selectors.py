@@ -17,7 +17,7 @@ FLOW = {
                     "role=button[name=/add_2|add/]"],
 
     # ── 작업 화면 ──
-    "prompt_box": ["[role='textbox'][aria-label*='만들고 싶으신가요']", "[role='textbox']", "textarea", "[contenteditable='true']"],
+    "prompt_box": ["[role='textbox'][aria-label*='만들고 싶으신가요']", "[role='textbox'][aria-label*='목표를 설명']", ".ProseMirror[role='textbox']", "[role='textbox']", "textarea", "[contenteditable='true']"],
     "generate_btn": ["[aria-label='생성 시작']", "button[type='submit']", "role=button[name=/만들기|생성|Create|Generate|arrow_forward/i]",
                      "button[aria-label*='Create' i]", "button:has-text('arrow_forward')"],
     "add_ref_btn": ["[aria-label='프롬프트 상자에 소재 추가']", "role=button[name=/소재 추가|Add ingredient/i]"],
