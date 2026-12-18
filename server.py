@@ -60,9 +60,17 @@ INSTRUCTIONS = """이미지·그림·일러스트·사진·배경·썸네일, �
 - 대화가 끊겼거나 '이어서 해 줘'면 list_batches → batch_status 로 보고, 남은 항목만 batch_resume_quote(확인 모드) 또는
   batch_resume(보고 모드)로 이어 간다. 이미 만든 항목은 다시 만들지 않는다.
 - 결과물 개수(outputs)를 늘리면 크레딧이 배로 든다. 사용자가 원할 때만 늘린다.
+- [자동 재검토] 그림·영상이 만들어지면 결과에 붙은 미리보기를 반드시 직접 보고 찐빠(공중에 떠 보이는 침대·가구, 좌우·방향 반전, 손가락·얼굴 이상,
+  요청과 다른 물체, 앞 컷과 다른 캐릭터)를 점검한다. 없으면 그대로 보고, 있으면 프롬프트의 원인 부분만 고쳐 다시 만든다
+  (단건은 같은 도구에 redo_of=이전 파일 경로 + redo_round=N, 묶음은 batch_revise). 다시 만든 결과도 같은 식으로 점검하고 필요하면 더 고치되,
+  사용자 승인 없이는 최대 2번까지. 2번을 넘기려면 먼저 이유(뭐가 아직 이상한지, 왜 계속 그런지, 어떻게 고칠지)와 크레딧이 더 든다는 것을
+  적어 승인을 요청하고, 승인받으면 approved_extra=True 를 붙인다 (없으면 도구가 거부).
+  사전 확인 모드에서는 다시 만들 때도 평소처럼 견적·허용 창을 거친다. 다시 만들 때마다 크레딧이 한 번 더 든다고 보고에 적는다.
 - 더빙·내레이션·음성을 만들 때: 타입캐스트가 연결돼 있으면(setup_check 에서 ✅) 먼저 사용자에게 '타입캐스트가 연결되어 있습니다.
   타입캐스트로 목소리를 생성할까요?' 하고 묻는다. 사용자가 '아니'(또는 거절)면 '기본 모델로 생성하겠습니다'라고 알리고
   gemini_tts_create (구글 AI 스튜디오 제미나이 TTS 웹, 무료)로 만든다. 타입캐스트가 연결 안 돼 있으면 묻지 않고 바로 기본 모델.
+  말하는 사람이 둘 이상이거나 '팟캐스트·대담·노트북LM 같은' 요청이면 gemini_dialogue_create: 먼저 Claude 가 구어체 대본(추임새·짧은 문장·티키타카)과
+  화자별 목소리·성격을 정해서 넘긴다. 한 사람 내레이션도 문어체 원문은 구어체로 다듬어 읽힌다.
   기본은 AI 스튜디오 웹 화면(크롬)으로 만들어 API 키가 필요 없다. 'AI 스튜디오에 로그인이 안 돼 있습니다' 가 나오면 show_browser 로 크롬을 꺼내 aistudio.google.com 에 로그인하게 안내한다.
 - 음악·노래·배경음악은 music_create (구글 Flow Music). 장르·분위기·악기·길이·보컬 유무를 프롬프트에 구체적으로 적는다 (되물음 방지).
   처음 한 번은 사용자가 자동화용 크롬의 flowmusic.app 에 직접 로그인해야 한다.
@@ -165,9 +173,7 @@ def _thumb(path, max_side=768):
     p = Path(path)
     try:
         if p.suffix.lower() == ".mp4":
-            r = subprocess.run(["ffmpeg", "-v", "error", "-ss", "1", "-i", str(p), "-frames:v", "1",
-                                "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True, timeout=30)
-            im = PImage.open(io.BytesIO(r.stdout))
+            im = _video_sheet(p, PImage) or _video_frame(p, 1, PImage)
         else:
             im = PImage.open(p)
         im = im.convert("RGB")
@@ -177,6 +183,56 @@ def _thumb(path, max_side=768):
         return Image(data=buf.getvalue(), format="jpeg")
     except Exception:
         return None
+
+
+def _video_frame(p, sec, PImage):
+    r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{sec:.2f}", "-i", str(p), "-frames:v", "1",
+                        "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True, timeout=30)
+    return PImage.open(io.BytesIO(r.stdout)) if r.stdout else None
+
+
+def _video_sheet(p, PImage, n=4):
+    """영상의 처음~끝 n장을 2x2 로 붙인 한 장 (움직임 중 생기는 찐빠를 보려고). 실패하면 None."""
+    try:
+        from modules import ffmpeg_util
+        dur = ffmpeg_util.duration(p)
+        frames = [_video_frame(p, max(0.0, dur * f - 0.05), PImage) for f in (0.05, 0.35, 0.65, 0.95)[:n]]
+        if not all(frames):
+            return None
+        w, h = frames[0].size
+        s = min(1.0, 384 / max(w, h))
+        w, h = int(w * s), int(h * s)
+        sheet = PImage.new("RGB", (w * 2, h * 2))
+        for i, f in enumerate(frames):
+            sheet.paste(f.convert("RGB").resize((w, h)), ((i % 2) * w, (i // 2) * h))
+        return sheet
+    except Exception:
+        return None
+
+
+# 만든 그림·영상을 사람이 보듯 한 번 점검하고 고치는 절차 (서버는 그림을 못 보므로 Claude 가 미리보기를 보고 판단)
+REVIEW_CHECKS = ("① 구조·원근·접지: 침대·가구·사람이 공중에 떠 보이거나 바닥·벽에 닿지 않음, 카메라 각도와 물체 방향이 안 맞음, 크기 비율이 이상함  "
+                 "② 방향·좌우: 보는 방향·움직이는 방향이 요청과 반대, 좌우 반전(글자·로고·오른손/왼손)  "
+                 "③ 형태: 손가락·팔다리·얼굴 개수와 모양, 물체가 겹치거나 녹아 있음, 깨진 글자  "
+                 "④ 요청과의 차이: 빠졌거나 늘어난 물체, 색·소품·배경이 다름  "
+                 "⑤ 앞 컷과의 일관성: 같은 캐릭터인데 옷·머리·비율이 달라짐 (영상은 4장 모음이니 처음~끝에서 모양이 변하는지도)")
+MAX_AUTO_REDO = 2          # 사용자 승인 없이 고쳐 다시 만들 수 있는 최대 횟수
+REVIEW_STEPS = ("[자동 재검토] 미리보기를 직접 보고 위 항목을 점검하세요. 문제가 없으면 그대로 사용자에게 보고. "
+                "문제가 있으면 무엇이 왜 그렇게 나왔는지 프롬프트에서 짚고, 그 부분만 구체적·긍정형으로 디렉팅을 고쳐 다시 만든다 "
+                "(예: 'bed legs firmly on the floor, eye-level camera, soft contact shadow under the bed' 처럼 원하는 모습을 적음). "
+                f"다시 만든 결과도 같은 방식으로 점검하고, 필요하면 더 고친다 — 승인 없이는 최대 {MAX_AUTO_REDO}번까지. "
+                "다시 만들 때마다 크레딧이 한 번 더 든다 (이전 파일은 그대로 남음).")
+
+
+def _redo_note(n, how, arg=""):
+    """n 번째로 고쳐 다시 만든 결과에 붙일 안내. how = 다시 만드는 방법, arg = 덧붙일 인자 설명."""
+    if n < MAX_AUTO_REDO:
+        return (f"[재검토 {n}회째 결과] 고쳐졌는지 미리보기로 다시 점검하세요. 해결됐으면 그대로 보고하고, 아직 문제면 원인을 짚어 한 번 더 고쳐 "
+                f"다시 만들 수 있습니다 ({how}{arg}).")
+    return (f"[재검토 {n}회째 결과 — 자동 재생성 한도({MAX_AUTO_REDO}번) 도달] 더 고치려면 먼저 사용자에게 승인을 요청하세요: "
+            "무엇이 아직 이상한지, 왜 계속 그렇게 나오는지(프롬프트·모델의 한계 추정), 어떻게 고칠 건지, 크레딧이 더 든다는 것을 적고 "
+            "'한 번 더 고쳐서 다시 만들까요?' 라고 묻는다. 사용자가 승인하면 approved_extra=True 를 붙여 다시 만들고, 아니면 지금 결과와 "
+            "남은 문제를 알린다. 승인 없이 재생성하면 도구가 거부합니다.")
 
 
 def _quote_text(q):
@@ -214,6 +270,13 @@ def _job_result(job, with_thumbs=True):
         q = job["proposal"]
         lines.append(("[추가제안] 실제 금액이 견적과 달라 생성하지 않았습니다. 사용자에게 다시 확인받으세요.\n"
                       if st == "price_changed" else "") + _quote_text(q))
+    if with_thumbs and st == "done" and job["kind"] in ("flow_image", "flow_video") and job["files"]:
+        how = f"같은 도구에 redo_of='{job['files'][0]}' 를 붙임"
+        if job.get("redo"):
+            lines.append(_redo_note(job["redo"], how, f", redo_round={job['redo'] + 1}"))
+        else:
+            lines.append("점검 항목: " + REVIEW_CHECKS + "\n" + REVIEW_STEPS
+                         + f"\n다시 만들 때는 같은 도구에 redo_of='{job['files'][0]}' 와 redo_round=1 을 붙이세요.")
     out = ["\n".join(lines)]
     if with_thumbs and st == "done":
         out += [t for t in (_thumb(f) for f in job["files"][:4]) if t]
@@ -228,14 +291,25 @@ def _submitted(job, marks):
 FLOW_ARGS_DOC = """kind: image|video. aspect: 이미지 16:9 9:16 1:1 4:3 3:4 / 영상 16:9 9:16. outputs: 1~4 (개수만큼 크레딧 배).
     model(영상): omni_flash, omni11_flash, veo31_lite, veo31_fast, veo31_quality. resolution(영상): 720p|360p.
     ref_images: 참조 이미지 파일 경로(최대 3). prompt 는 Flow 에 그대로 들어감(영어 권장).
-    save_dir: 결과를 이 폴더에도 복사 (예: 웹앱의 public/images 절대 경로, Claude 가 판단). 원본은 outputs 에 보관."""
+    save_dir: 결과를 이 폴더에도 복사 (예: 웹앱의 public/images 절대 경로, Claude 가 판단). 원본은 outputs 에 보관.
+    redo_of: 만든 결과를 점검하고 디렉팅(prompt)을 고쳐 '다시 만드는' 경우에만, 고치기 전 결과 파일 경로. 처음 만들 때는 비워 둔다.
+    redo_round: 이게 몇 번째로 고쳐 다시 만드는 것인지 (1, 2, …). 승인 없이는 {MAX_AUTO_REDO}번까지.
+    approved_extra: 자동 한도를 넘겨 더 고치는 것을 사용자가 승인했을 때만 True (이유와 함께 먼저 승인을 받을 것)."""
+FLOW_ARGS_DOC = FLOW_ARGS_DOC.replace("{MAX_AUTO_REDO}", "2")
 
 
-def _flow_quote_obj(kind, prompt, aspect, outputs, model, resolution, ref_images, save_dir):
+def _flow_quote_obj(kind, prompt, aspect, outputs, model, resolution, ref_images, save_dir,
+                    redo_of="", redo_round=1, approved_extra=False):
     from modules import flow
     from modules.batch import check_save_dir, flow_params
     params = flow_params(kind, prompt, aspect, outputs, model, resolution, ref_images)
     params["save_dir"] = check_save_dir(save_dir)
+    if redo_of:
+        n = max(1, int(redo_round or 1))
+        if n > MAX_AUTO_REDO and not approved_extra:
+            raise RuntimeError(f"자동으로 고쳐 다시 만드는 한도({MAX_AUTO_REDO}번)를 넘었습니다. 사용자에게 이유(무엇이 아직 이상한지, 왜 계속 그런지)와 "
+                               "크레딧이 더 든다는 것을 적어 승인을 요청하세요. 승인하면 approved_extra=True 로 다시 부르세요.")
+        params["redo_of"], params["redo_round"] = str(redo_of), n
     per, ok = flow.known_price(kind, params.get("model"), params.get("resolution"))
     return guard.new_quote("flow", kind, params, per, params["outputs"], ok)
 
@@ -252,6 +326,7 @@ def _report_line(site, used, quoted):
 
 def _start_flow(q, auto, wait_seconds):
     params, kind = q["params"], q["kind"]
+    redo = int(params.get("redo_round", 1)) if params.get("redo_of") else 0
 
     def run(job, log, q=q):
         drv = _driver("flow")
@@ -259,7 +334,8 @@ def _start_flow(q, auto, wait_seconds):
             drv.LAST_COST = None
         fn = drv.generate_image if kind == "image" else drv.generate_video
         try:
-            files = fn(params, _out_base(f"flow_{kind}"), float("inf") if auto else q["per_item"], log)
+            dparams = {k: v for k, v in params.items() if k not in ("redo_of", "redo_round")}     # 드라이버는 재검토 표시를 모름
+            files = fn(dparams, _out_base(f"flow_{kind}"), float("inf") if auto else q["per_item"], log)
         except Exception as e:
             if type(e).__name__ == "PriceChanged":
                 nq = guard.new_quote("flow", kind, params, e.actual_per_item, params["outputs"], True,
@@ -275,7 +351,7 @@ def _start_flow(q, auto, wait_seconds):
         guard.record("flow", used, q["id"], job["id"], files)
         log(_report_line("flow", used, q["credits"]))
         return {"files": files}
-    jid = jobs.submit(f"flow_{kind}", run, f"Flow {kind}: {params['prompt'][:50]}", q["id"])
+    jid = jobs.submit(f"flow_{kind}", run, f"Flow {kind}: {params['prompt'][:50]}", q["id"], extra={"redo": redo})
     return jobs.wait(jid, max(0, min(int(wait_seconds), 55)))
 
 
@@ -283,13 +359,14 @@ def _start_flow(q, auto, wait_seconds):
 @add_doc(FLOW_ARGS_DOC)
 async def flow_quote(kind: Literal["image", "video"], prompt: str, aspect: str = "16:9", outputs: int = 1,
                      model: str = config.DEFAULT_VIDEO_MODEL, resolution: str = "720p",
-                     ref_images: list[str] | None = None, check_screen: bool = False, save_dir: str = ""):
+                     ref_images: list[str] | None = None, check_screen: bool = False, save_dir: str = "",
+                     redo_of: str = "", redo_round: int = 1, approved_extra: bool = False):
     """이미지·그림·일러스트·사진·배경 / 짧은 영상 클립 만들기 1단계 (구글 Flow, image & video generation).
     [사전 확인 모드] 견적만 냄 (크레딧 0, 생성 안 함). 이어서 flow_generate.
     check_screen=True 면 Flow 설정창에서 실제 금액을 읽어 옴(30초쯤, 생성 안 함). 기본은 기록된 단가로 바로 답함.
     """
     _need()
-    q = _flow_quote_obj(kind, prompt, aspect, outputs, model, resolution, ref_images, save_dir)
+    q = _flow_quote_obj(kind, prompt, aspect, outputs, model, resolution, ref_images, save_dir, redo_of, redo_round, approved_extra)
     if not check_screen or config.MOCK:
         return [_quote_text(q)]
     from modules import flow
@@ -321,12 +398,14 @@ async def flow_generate(quote_id: str, approved_credits: int, wait_seconds: int 
 @add_doc(FLOW_ARGS_DOC)
 async def flow_create(kind: Literal["image", "video"], prompt: str, aspect: str = "16:9", outputs: int = 1,
                       model: str = config.DEFAULT_VIDEO_MODEL, resolution: str = "720p",
-                      ref_images: list[str] | None = None, save_dir: str = "", wait_seconds: int = 50):
+                      ref_images: list[str] | None = None, save_dir: str = "", wait_seconds: int = 50,
+                      redo_of: str = "", redo_round: int = 1, approved_extra: bool = False):
     """이미지·그림·일러스트·사진·배경 / 짧은 영상 클립 바로 만들기 (구글 Flow, image & video generation).
     [사후 보고 모드] 확인 없이 바로 생성. 끝나면 쓴 크레딧을 사용자에게 한 줄로 알릴 것.
+    결과가 나오면 미리보기를 보고 구조·방향·형태 찐빠를 점검해, 있으면 디렉팅을 고쳐 다시 만든다 (승인 없이 최대 2번, 결과 안내를 따를 것).
     """
     _need("report")
-    q = _flow_quote_obj(kind, prompt, aspect, outputs, model, resolution, ref_images, save_dir)
+    q = _flow_quote_obj(kind, prompt, aspect, outputs, model, resolution, ref_images, save_dir, redo_of, redo_round, approved_extra)
     q = guard.take_quote(q["id"], "flow", q["credits"])
     return _job_result(await asyncio.to_thread(_start_flow, q, True, wait_seconds))
 
@@ -473,24 +552,65 @@ async def gemini_tts_create(text: str, voice: str = "Charon", style: str = "", a
     기본은 자동화용 크롬으로 aistudio.google.com '음성 생성' 웹 화면을 조작해 만든다 (로그인한 구글 계정의 웹 사용량, API 키 불필요).
     웹이 막히면 API 키가 있을 때만 API 로 대신 만든다.
     text: 읽을 대본 (한국어 가능). <laugh> <gasp> 같은 표정 태그를 넣을 수 있음. 길면 문단 단위로 나눠서.
+      글 읽기가 아니라 '말하기'로 들리게 하려면 문어체 원문을 그대로 넣지 말고 구어체로 고쳐 쓴 뒤 넣는다 (짧은 문장, 추임새, 말줄임표 호흡).
+      두 명 이상이 주고받는 대화는 gemini_dialogue_create 를 쓴다.
     voice: 목소리 이름 (Charon, Puck, Kore, Zephyr, Fenrir, Aoede … 2,000개 이상 검색 가능). style: 말투 지시 (예: '차분하고 따뜻하게 읽어 줘').
     api_key: (선택) aistudio.google.com/apikey 의 무료 키. 주면 이 PC 의 settings.json 에 저장되어 웹이 막힐 때 대체로 쓰임.
     save_dir: 결과 wav 를 이 폴더에도 복사 (절대 경로). 자막(SRT)은 만들지 않음."""
-    from modules import gemini_tts, gemini_web, settings
+    from modules import settings
     from modules.batch import check_save_dir, copy_out
     if api_key.strip():
         settings.set("gemini_api_key", api_key.strip())
     sd = check_save_dir(save_dir)
     out = _out_base("gemini_tts").with_suffix(".wav")
-    note = ""
+    note = await _gemini_make(text, out, voice, style)
+    return "만든 파일:\n  " + "\n  ".join([str(out)] + copy_out([out], sd)) + note
+
+
+async def _gemini_make(text, out, voice, style):
+    """한 번 말하기 = wav 한 개. 웹 먼저, 막히고 API 키가 있으면 API. 대체했으면 안내 글을 돌려줌."""
+    from modules import gemini_tts, gemini_web
     try:
         await asyncio.to_thread(gemini_web.generate, text, out, voice, style)
     except Exception as e:
         if not gemini_tts.get_key():
             raise RuntimeError(f"AI 스튜디오 웹으로 만들지 못했습니다: {e}")
-        note = f"\n(웹 생성 실패 → API 키로 대신 만듦: {str(e)[:120]})"
         await asyncio.to_thread(gemini_tts.generate, text, out, voice, style)
-    return "만든 파일:\n  " + "\n  ".join([str(out)] + copy_out([out], sd)) + note
+        return f"\n(웹 생성 실패 → API 키로 대신 만듦: {str(e)[:120]})"
+    return ""
+
+
+@tool
+async def gemini_dialogue_create(script: str, speakers: str, scene: str = "", save_dir: str = ""):
+    """여러 명이 주고받는 대화·팟캐스트·더빙 만들기 (제미나이 TTS, 크레딧 0). 노트북LM 오디오 오버뷰처럼 자연스럽게.
+    줄마다 화자별 목소리·연기 지시로 따로 만들고, 말 사이 호흡(무음)을 조절해 하나의 wav 로 이어 붙인다.
+    ※ 호출 전에 Claude 가 대본을 먼저 '구어체'로 써야 한다 (원문을 그대로 넣지 말 것): 짧은 문장, 추임새('어, 진짜요?' '음... 그러니까'),
+      말줄임표(...)·쉼표로 호흡, 한 사람이 길게 말하지 않고 두세 줄씩 티키타카.
+    script: 한 줄이 한 번 말하기. '이름: 대사' 형식. 앞에 '(놀라서)' 처럼 괄호로 그 줄만의 연기 지시, 대사 안에 <laugh> <gasp> 같은 표정 태그 가능.
+      줄 끝이 '...' 면 길게 쉬고, '~' 나 '—' 면 바로 이어받음(말 끊기), 끝에 [쉼 0.8] 로 초 단위 직접 지정.
+    speakers: JSON 글자. 예: {"민지": {"voice": "Kore", "style": "호기심 많고 리액션이 풍부한 톤"}, "준호": {"voice": "Charon", "style": "차분하고 설명을 잘하는 톤"}}
+    scene: 전체 분위기 한 줄 (예: '친한 두 팟캐스트 진행자가 카페에서 편하게 수다 떠는 느낌'). 모든 줄의 말투 지시 앞에 붙는다.
+    save_dir: 결과 wav 를 이 폴더에도 복사 (절대 경로). 줄 수만큼 웹 호출이 이어져 오래 걸린다 (줄당 수십 초) — 길면 나눠서.
+    ※ 줄마다 따로 만들어서 줄 사이 억양 연결은 한 번에 만든 것보다 약하다. 자막(SRT)은 만들지 않음."""
+    from modules import tts_direct
+    from modules.batch import check_save_dir, copy_out
+    sd = check_save_dir(save_dir)
+    sp = tts_direct.parse_speakers(speakers)
+    turns = tts_direct.parse_script(script, sp)
+    base = _out_base("gemini_dialogue")
+    parts, notes = [], set()
+    for i, t in enumerate(turns, 1):
+        p = sp[t["speaker"]]
+        wav = base.parent / f"{base.name}_{i:03d}.wav"
+        style = tts_direct.build_style(scene, p["style"], t["direction"])
+        notes.add(await _gemini_make(t["text"], wav, p["voice"], style))
+        parts.append(wav)
+    out = base.with_suffix(".wav")
+    tts_direct.stitch(parts, [t["pause"] for t in turns], out)
+    for f in parts:
+        f.unlink(missing_ok=True)
+    notes.discard("")
+    return f"{len(turns)}줄 대화 완성:\n  " + "\n  ".join([str(out)] + copy_out([out], sd)) + "".join(sorted(notes))
 
 
 
@@ -547,7 +667,30 @@ def _start_batch(m, q, auto, wait_seconds):
         return res
     jid = jobs.submit("batch", run, f"묶음 {m['id']} ({len(q['params']['items'])}건)", q["id"], extra={"batch": m["id"]})
     job = jobs.wait(jid, max(0, min(int(wait_seconds), 55)))
-    return _batch_result(batch.load(m["id"]), job)
+    mm = batch.load(m["id"])
+    return [_batch_result(mm, job), *_batch_review(mm, job)]
+
+
+def _batch_review(m, job):
+    """끝난 묶음의 그림·영상을 점검하라는 안내와 미리보기 (최대 6장). 점검할 게 없으면 빈 목록."""
+    if not job or job["status"] not in ("done", "partial"):
+        return []
+    its = [it for it in m["items"] if it["site"] == "flow" and it["status"] == "done" and it["files"]]
+    n = m.get("review_round", 0)
+    if n:
+        its = [it for it in its if it.get("revised_round") == n]       # 방금 고친 항목만 다시 보여 줌
+        if not its:
+            return []
+        txt = (_redo_note(n, "batch_revise 로 문제 항목만 다시 고침") + " 고친 항목: " + ", ".join(it["id"] for it in its)
+               + ". 아래는 고친 항목 미리보기.")
+    elif not its:
+        return []
+    else:
+        txt = ("점검 항목: " + REVIEW_CHECKS + "\n" + REVIEW_STEPS
+               + "\n문제 있는 항목만 batch_revise(batch_id='" + m["id"] + "', revisions={항목id: 고친 프롬프트}) 로 보내세요. "
+               "고친 항목을 참조(item:)하는 뒤 장면은 그 결과를 기준으로 만들어졌으므로 함께 넣어 다시 만드세요. 미리보기 순서: "
+               + ", ".join(it["id"] for it in its[:6]))
+    return [txt] + [t for t in (_thumb(it["files"][0], 512) for it in its[:6]) if t]
 
 
 @tool
@@ -627,11 +770,65 @@ async def batch_status(batch_id: str, wait_seconds: int = 30, previews: bool = F
         j = await asyncio.to_thread(jobs.wait, j["id"], max(0, min(int(wait_seconds), 55)))
     m = batch.load(batch_id)
     out = [_batch_result(m, j)]
+    review = _batch_review(m, j)
+    if review:                                      # 끝난 묶음은 미리보기와 재검토 안내를 함께 줌
+        return out + review
     if previews:
         files = [it["files"][0] for it in m["items"] if it["status"] == "done" and it["files"]
                  and not it["files"][0].lower().endswith((".mp3", ".srt"))]
         out += [t for t in (_thumb(f, 512) for f in files[:6]) if t]
     return out
+
+
+@tool
+async def batch_revise(batch_id: str, revisions: dict[str, str], wait_seconds: int = 20, approved_extra: bool = False):
+    """묶음 결과를 점검해 찐빠를 찾았을 때, 그 항목들만 디렉팅(프롬프트)을 고쳐 다시 만든다. 승인 없이는 묶음당 최대 2번.
+    revisions: {"항목id": "고친 프롬프트", ...} — Flow 이미지·영상 항목만. 고친 항목을 item: 으로 참조하는 뒤 항목도 함께 넣을 것.
+    approved_extra: 2번을 넘겨 더 고치는 것을 사용자가 승인했을 때만 True (이유와 함께 먼저 승인을 받을 것).
+    고치기 전 파일은 묶음 폴더의 before_review/roundN 에 남는다.
+    [사후 보고 모드] 바로 다시 만듦 (크레딧 한 번 더). [사전 확인 모드] 견적만 돌려줌 → 사용자 확인 뒤 batch_generate."""
+    from modules import batch, prefs
+    m = batch.load(batch_id)
+    j = _batch_job(batch_id)
+    if j and j["status"] in ("queued", "running"):
+        raise RuntimeError("이 묶음은 아직 진행 중입니다. batch_status 로 확인하세요.")
+    n = m.get("review_round", 0) + 1
+    if n > MAX_AUTO_REDO and not approved_extra:
+        raise RuntimeError(f"이 묶음은 이미 {MAX_AUTO_REDO}번 고쳐 다시 만들어 자동 한도에 도달했습니다. 사용자에게 이유(무엇이 아직 이상한지, 왜 계속 그런지, "
+                           "어떻게 고칠 건지)와 크레딧이 더 든다는 것을 적어 승인을 요청하세요. 승인하면 approved_extra=True 로 다시 부르세요.")
+    by = {it["id"]: it for it in m["items"]}
+    if not revisions:
+        raise ValueError("revisions 가 비었습니다 (문제 없으면 이 도구를 부르지 말고 그대로 보고하세요)")
+    for iid, newp in revisions.items():
+        it = by.get(iid)
+        if not it or it["site"] != "flow":
+            raise ValueError(f"'{iid}' 는 이 묶음의 Flow 이미지·영상 항목이 아닙니다")
+        if not str(newp).strip():
+            raise ValueError(f"'{iid}' 의 고친 프롬프트가 비었습니다")
+    import shutil
+    keep = Path(m["dir"]) / "before_review" / f"round{n}"
+    keep.mkdir(parents=True, exist_ok=True)
+    for iid, newp in revisions.items():
+        it = by[iid]
+        for f in it["files"]:
+            if Path(f).exists():
+                shutil.move(f, keep / Path(f).name)
+        it["params"]["prompt"] = str(newp).strip()
+        it.update(status="new", files=[], error=None, revised=True, revised_round=n,
+                  note=f"재검토 {n}회째로 디렉팅을 고쳐 다시 만듦 (이전 파일: before_review/round{n})")
+    m["review_round"] = n
+    batch.save(m)
+    later = [i["id"] for i in m["items"] if i["id"] not in revisions and i["status"] == "done"
+             and any(r == f"item:{k}" for r in i["params"].get("ref_images", []) for k in revisions)]
+    warn = (f"\n주의: {', '.join(later)} 은(는) 고치기 전 그림을 참조해 만들어져 어긋날 수 있습니다. "
+            "어긋나 보이면 다음 재검토에 함께 넣어 고치세요." if later else "")
+    q = batch.quote(m, only_ids=set(revisions), note="재검토로 고친 항목만 다시 만들기")
+    if prefs.mode() != "report":
+        return batch.quote_text(m, q) + warn
+    _batch_check(m, q)
+    q = guard.take_quote(q["id"], "batch", q["credits"])
+    res = await asyncio.to_thread(_start_batch, m, q, True, wait_seconds)
+    return res + [warn] if warn else res
 
 
 @tool
