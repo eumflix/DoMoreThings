@@ -44,6 +44,35 @@ def _dismiss_cookie(page):
             pass
 
 
+def ensure_login(page, log=print, wait=90):
+    """구글 로그인 화면에 걸렸을 때: ① 저장된 계정이 있으면 자동 선택 ② 아니면 자동화용 크롬 창을 화면에 꺼내 두고
+    사용자가 직접 로그인할 때까지 wait 초 기다림 (비밀번호·인증번호는 입력하지 않음). 로그인되면 창을 다시 숨김."""
+    from modules import chrome, login
+    if "accounts.google.com" not in page.url:
+        return
+    try:
+        login._pick_google_account(page, log, timeout=15, site="aistudio")
+        return
+    except login.LoginNeeded:
+        pass
+    try:
+        chrome.show(True)
+    except Exception as e:
+        log(f"  창 꺼내기 실패: {e}")
+    log(f"AI 스튜디오 로그인이 필요합니다 → 크롬 창을 화면에 꺼냈습니다. 그 창에서 구글 로그인을 해 주세요 (최대 {wait}초 기다림)")
+    t0 = time.time()
+    while time.time() - t0 < wait:
+        page.wait_for_timeout(2000)
+        if "accounts.google.com" not in page.url:
+            try:
+                chrome.show(False)
+            except Exception:
+                pass
+            return
+    raise RuntimeError("AI 스튜디오에 로그인이 안 돼 있습니다. 화면에 꺼내 둔 크롬 창에서 구글 로그인을 마친 뒤 다시 해 주세요 "
+                       "(비밀번호·인증번호는 직접 입력).")
+
+
 def _open_editor(page):
     if page.locator(TEXT_BOX).locator("visible=true").count():
         return
@@ -91,8 +120,8 @@ def generate(text, out_wav, voice="Charon", style="", log=print, timeout=150):
     with browser.attach(URL, HOSTS) as page:
         page.goto(URL, wait_until="domcontentloaded")
         browser.pause(2, 3)
-        if "accounts.google.com" in page.url:
-            raise RuntimeError("AI 스튜디오에 로그인이 안 돼 있습니다. show_browser 로 크롬 창을 꺼내 aistudio.google.com 에 로그인한 뒤 다시 해 주세요.")
+        ensure_login(page, log)
+        browser.pause(1, 2)
         _dismiss_cookie(page)
         _open_editor(page)
         _set_voice(page, voice, log)
