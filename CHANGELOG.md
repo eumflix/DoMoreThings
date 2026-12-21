@@ -1,5 +1,11 @@
 # 변경 내역
 
+## 1.2.3
+- **펠트 스타일(옵션) 추가 — opera-style 과 puppet-style 둘 다.** 사용자가 "펠트"를 말할 때만 쓰는 납작 펠트 컷아웃 그림체. `opera-style/reference/felt_style.md` = `puppet-style/felt/felt_style.md`(같은 내용), 질감 참조 `keys/felt/felt_ref.png`(opera)·`felt/felt_ref.png`(puppet), 완성 예 `opera-style/examples/barber_felt_make_show.py`(세비야의 이발사 40초, 가로·세로 쇼츠). 3D 플러시는 거절된 방향으로 기록.
+- **오래된 음원 잡음 정리 자동.** `bgm_build.py`(opera·puppet 같은 파일) 큐에 `restore`(auto|none|light|strong)·`year` 칸 추가. 기본 auto = 1960년 이전 녹음 aria 는 `strong`(럼블 제거·클릭 제거·잡음 12dB 감소·6.5kHz↑ 차단), 그 밖은 처리 없음. `check` 가 적용 사실을 알림. 문서 `opera-style/reference/bgm.md` 에 '오래된 녹음의 잡음' 절.
+- **세로 쇼츠 자막 아바타**: 높이를 절대 px 가 아니라 화면 높이 비율로(`shorts_kit.AV_RATIO`=0.10), 자막 띠 **앞**에 띠 위로 걸치게(`AV_OVERLAP`) 바꿈. 이름 칩을 가리지 않도록 오른쪽 위. 체크리스트에 '인물별로 아바타 얼굴이 끝까지 보이는지'(예: 머리 장식 있는 로지나가 입 아래에서 잘림)와 '과거 지적' 추가.
+- 실제 확인: 세비야의 이발사 40초 시연(펠트 컷아웃)에서 1914·1911년 퍼블릭 도메인 녹음에 strong 적용, 가로·세로 쇼츠 렌더·프레임 확인. **못 본 것**: 소리를 귀로 듣는 확인(사용자가 원본/light/strong 비교에서 strong 선택), 펠트 스타일의 에셋 이미지 자체는 저장소에 넣지 않음(예제 코드는 에셋이 있어야 돈다), 퍼펫 스타일에서 펠트로 실제 영상을 만들어 본 적은 없음(opera 시연 기준으로 쓴 문서).
+
 ## 1.2.2
 - 오페라 스타일 BGM: 장면별 아리아(저작권 없는 연주만, 못 찾거나 음질·권리 불량이면 `bgm_request.md` 로 사용자에게 요청) + 분위기 음악(music_create) 자동 배치. `opera-style/scripts/bgm_build.py plan|check|mix`: 큐끼리 겹쳐 페이드로 이어 붙이고, 음성이 나오면 자동으로 낮춤. 쇼츠 구간 렌더는 가장자리 페이드 자동. 대본 장면에 `music` 칸 추가. 문서 `opera-style/reference/bgm.md`.
 - 퍼펫스타일도 곡 하나 통째 대신 **장면별 음악 배치**: `puppet-style/scripts/bgm_build.py`(오페라와 같은 도구, `scenes` 명령으로 장면 시각표 입력), 예제에 `MUSIC` 칸·`times` 모드·`bgm_mix.wav` 사용. 기존 `bgm.mp3` 한 곡 방식은 짧은 시험용으로 남김.

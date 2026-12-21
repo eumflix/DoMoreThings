@@ -2,6 +2,7 @@
 - `last_leaf_make_show.py` + `last_leaf_prep_voice.py` : 두 사람 대화(마지막 잎새, 28.6초). 침대+인물+이불 레이어, 창문 안 잎 움직임, 비, 커튼.
 - `rigoletto_make_show.py` + `rigoletto_prep_voice.py` : 한 사람 독백(리골레토 저주, 23.7초). 번개·붉은 맥박·떨림.
 
+- `barber_felt_make_show.py` : 세비야의 이발사 도입 40초, **납작 펠트 컷아웃**(옵션 스타일, `reference/felt_style.md`). 말 없이 자막만, 가로 + 세로 쇼츠(`--aspect 9:16`), 장면별 BGM(`bgm_mix.wav`), 인물별 아바타 자르기. 에셋은 작품 폴더에 따로 만든다.
 - `traviata_*.py` : 15분 긴 극(라 트라비아타). `story.py`(블록·무대 계획·수정 덧붙임), `assemble_audio.py`(나레이션+대사 조립, 나레이터 흉내 구간 덮어쓰기), `make_show.py`(병렬 렌더·시선·엑스트라·카메라·스포트라이트), `make_cards.py`(닫힌 커튼 설명 카드), `glance.py`. 자세한 설명은 `reference/long_play.md`. 경로가 `traviata` 폴더 기준이니 복사 후 바꿔 쓴다.
 
 ## 쓰는 법

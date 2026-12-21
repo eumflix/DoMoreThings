@@ -63,6 +63,9 @@ Draw a NEW character in exactly the same art style as the reference images (a jo
 - **늙은 인물은 주름·옆머리(흰·회색)를 넣는 게 맞다.** 'no wrinkle' 을 쓰지 않는다 (사용자 정정).
 - 대머리 인물은 정수리가 보이지 않게 모자(예: 베레모)를 씌운다: `fully covers the top of his head, so NO bald scalp is visible; tufts of white hair stick out below`. 모자만 바꿀 때는 확정된 시트를 참조로 걸고 `same six poses ... ONE CHANGE:` 로.
 
+## 2-1. 펠트 스타일 (옵션 — 사용자가 "펠트"를 말했을 때만)
+기본 그림체가 아니다. 사용자가 펠트·양모 인형·펠트 배지 느낌을 원하면 키 이미지(얼굴·체형)는 그대로 쓰고 **프롬프트에 납작 펠트 컷아웃 STYLE 줄과 질감 참조 `keys/felt/felt_ref.png` 만 더한다.** 3D 플러시는 거절된 방향. 프롬프트 틀·점검·누끼·아바타 주의·시험 기록은 `reference/felt_style.md`, 완성 코드 예는 `examples/barber_felt_make_show.py`.
+
 ## 3. 결과 점검 (Flow 결과마다)
 1. 눈이 가로로 넓고 흰자가 넓은가, 옆을 보는가 → **키 이미지 얼굴과 나란히 붙여 확대해서** 비교. 작은 점눈·둥근 눈이면 실패.
 2. 키 ≈ 머리 5개 남짓, 머리가 크고 팔다리가 가는가? 3. 신발 검은 덩어리·옷 흰 선·볼터치 없음.
@@ -140,7 +143,7 @@ Draw a NEW character in exactly the same art style as the reference images (a jo
 - 처음부터 끝까지 재생해 본 게 아니면 "미리보기 프레임으로 확인했다"고 말한다.
 
 ### 8-000. BGM (아리아 + 분위기 음악)
-오페라는 장면별로 음악이 다르다: 유명 아리아가 있으면 **저작권 없는 연주**를 깔고(못 찾거나 음질·권리가 나쁘면 곡명만 명시하고 사용자에게 파일 요청), 그 밖의 긴장·슬픔 등은 `music_create` 로 만들어 깐다. 큐끼리는 겹쳐서 페이드로 이어지고 음성이 나오면 자동으로 낮아진다. 순서·규칙은 `reference/bgm.md`, 도구는 `scripts/bgm_build.py plan|check|mix`.
+오페라는 장면별로 음악이 다르다: 유명 아리아가 있으면 **저작권 없는 연주**를 깔고(못 찾거나 음질·권리가 나쁘면 곡명만 명시하고 사용자에게 파일 요청), 그 밖의 긴장·슬픔 등은 `music_create` 로 만들어 깐다. 큐끼리는 겹쳐서 페이드로 이어지고 음성이 나오면 자동으로 낮아진다. 순서·규칙은 `reference/bgm.md`, 도구는 `scripts/bgm_build.py plan|check|mix`. 1960년 이전 녹음 아리아는 잡음 정리(`restore: strong`)가 자동으로 걸린다.
 
 ### 8-00. 스크린샷 자체 점검 (보내기 전 필수)
 스크린샷을 사용자에게 보내기 전에 `reference/preview_checklist.md` 의 항목을 **프레임을 열어 보며** 스스로 점검한다(자막 아바타 누락 같은 빠뜨림 방지). `python scripts/preview_audit.py sheet|init|verify <preview폴더>` — `verify` 가 통과해야 보낸다. ❌ 는 고쳐서 다시 찍고(승인 없이 최대 2번), 보고에 '자체 점검 N항목, 고친 것 M' 한 줄을 붙인다. 사용자가 새로 지적한 것은 체크리스트 '과거 지적' 표에 추가한다.

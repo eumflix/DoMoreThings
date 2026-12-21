@@ -9,6 +9,7 @@ description: '퍼펫스타일' — 퍼펫·종이인형극·컷아웃 애니메�
 ```
 scripts/  chroma_cut.py(단색 배경 누끼) defringe.py(테두리·틈 정리) extract.py(흰 배경 누끼)
           puppet_example.py(빨간 망토 57초 완성 예제: test / render / render draft)
+felt/     felt_style.md(펠트 스타일 옵션: 프롬프트 틀·점검·주의) felt_ref.png(질감 참조 이미지)
 ```
 모든 이미지·영상·음성·음악은 Studio MCP(`mcp__studio__*`)로 만든다. SVG·코드로 인물을 그리지 않는다. 도구가 안 보이면 ToolSearch 로 `studio flow image` 를 검색한다. 결과 보고는 한국어, 크레딧은 서버 설정(사전 확인/사후 보고)을 따른다. 처음이 아니면 `setup_check` 를 부르지 않는다(설정이 초기화됨).
 
@@ -23,6 +24,7 @@ scripts/  chroma_cut.py(단색 배경 누끼) defringe.py(테두리·틈 정리)
 - 사용자가 그림체를 말하지 않으면 이야기에 어울리는 한 가지를 고른다(예: `warm children's picture-book illustration, soft watercolor and colored pencil`, 종이 컷아웃 등) 하고 한 줄로 알린다.
 - **스타일 기준 이미지**: 그림체가 정해지면 첫 캐릭터(또는 샘플 한 장)를 만들어 사용자 확인을 받고, 이후 **모든 생성에 그 이미지를 참조로 붙인다**(최대 3장). 같은 스타일 문구도 모든 프롬프트에 그대로 넣는다. 안 붙이면 시트마다 그림체가 어긋난다.
 - 사용자가 사진·그림을 주면 `ref_images` 에 넣고 `stylized, not photorealistic` 로 요청한다.
+- **펠트 스타일(옵션)**: 사용자가 "펠트·양모 인형·펠트 배지 느낌"을 말하면 납작 펠트 컷아웃으로 간다 — 프롬프트 틀·점검·주의는 `felt/felt_style.md`, 질감 참조 이미지는 `felt/felt_ref.png`(질감만 따라 하게 쓴다). 첫 캐릭터가 스타일 기준이 되는 점은 같다.
 - 고정 그림체(음플릭스 오페라 인형)가 요청되면 이 스킬 대신 `opera-style`.
 
 ## 2. 에셋 시트 만들기
@@ -56,7 +58,7 @@ scripts/  chroma_cut.py(단색 배경 누끼) defringe.py(테두리·틈 정리)
   2. 영상 전체 길이를 정한다(음성이 있으면 음성 길이 + 앞뒤 여유, 없으면 원하는 길이). `TOTAL=<초> python puppet_example.py times` → `scene_times.json`.
   3. `python scripts/bgm_build.py scenes scene_times.json` → `bgm_plan.json`(큐 = 분위기가 이어지는 장면 묶음, 영상 시각).
   4. 분위기마다 `music_create`(구글 Flow Music, 프롬프트에 구성·악기·`instrumental only, no vocals`, **큐 길이 이상**)로 만들어 `file` 칸에 넣고 `license: "생성"`. 곡이 큐보다 짧으면 반복(이음새)되니 길게 만든다. Studio 1.0.8 이하는 저장 단계에서 막힘 → 1.0.9 이상.
-  5. `bgm_build.py check bgm_plan.json` → `bgm_build.py mix bgm_plan.json [--voice voice.wav] --total <초>` → `bgm_mix.wav`. 있으면 영상 코드가 알아서 쓴다. 큐 사이는 3초 겹쳐 페이드로 이어지고, 음성이 있으면 음성 아래로 자동으로 낮아진다. 자세한 규칙은 opera-style 의 `reference/bgm.md` 와 같다.
+  5. `bgm_build.py check bgm_plan.json` → `bgm_build.py mix bgm_plan.json [--voice voice.wav] --total <초>` → `bgm_mix.wav`. 있으면 영상 코드가 알아서 쓴다. 큐 사이는 3초 겹쳐 페이드로 이어지고, 음성이 있으면 음성 아래로 자동으로 낮아진다. 자세한 규칙은 opera-style 의 `reference/bgm.md` 와 같다(옛 녹음 잡음 정리 `restore` 포함).
   6. 보고에 큐 표(구간·분위기·곡)를 붙이고, 귀로 듣지 못했으면 '측정으로 확인'이라고 쓴다.
 - **내레이션·대사**: 타입캐스트가 연결돼 있으면 먼저 "타입캐스트로 할까요?" 묻고, 아니면 제미나이 TTS(`gemini_tts_create` 독백 / `gemini_dialogue_create` 대화). 구어체 대본으로 다듬는다. 음성이 있으면 **음성 길이·타이밍(`timing.json`)이 영상 길이와 장면 전환을 정한다**(음악 대신 음성이 기준).
 - **자막**: 글꼴 `malgunbd.ttf`(또는 사용자가 고른 글꼴), 글자 테두리 + 반투명 띠, 2줄 이내, 페이드 인·아웃. 자막이 음성과 어긋난다는 말이 나오면 사용자에게 어긋나는 시각을 받아 고친다.

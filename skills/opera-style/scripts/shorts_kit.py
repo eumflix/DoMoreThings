@@ -33,6 +33,8 @@ FONT_CANDIDATES = [HERE.parent / "fonts" / "NanumBarunpenB.ttf", "C:/Windows/Fon
                    "C:/Windows/Fonts/malgunbd.ttf", "/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf"]
 
 
+AV_RATIO = 0.10   # 세로 자막 아바타 높이 = 화면 높이의 이 비율 (절대 px 아님: 해상도가 달라도 같은 모습, 자막 줄 수가 바뀌어도 크기 고정)
+AV_OVERLAP = 0.12 # 아바타 아래쪽 이 비율만 자막 띠 '앞'에서 띠 위로 살짝 걸친다(띠 뒤로 숨기지 않음)
 SUB_Y = 0.66   # 세로 자막 띠 위치(화면 높이 비율). 인물 몸통을 가리면 쇼 코드가 kit.SUB_Y = 0.74 처럼 내린다(맨 아래 15%는 비워 둠)
 
 
@@ -243,10 +245,10 @@ def compose_vertical(img, t, t0, t1, o, ow, oh, focus_fn, sub_fn, W):
         lay = sub_layer(name or "", tuple(color), text, ow)
         y0 = int(oh * SUB_Y)
         _blend(out, lay, y0, al)
-        if av is not None:
-            aw = int(ow * 0.20)
-            ah = int(av.size[1] * aw / av.size[0])
-            _paste_rgba(out, av.resize((aw, ah), Image.LANCZOS), ow - aw - 30, y0 - ah + int(ah * 0.22), al)   # 오른쪽 위(왼쪽 위의 이름 칩을 가리지 않게)
+        if av is not None:      # 띠 '위에'(앞) 그린다 — 오른쪽 위(왼쪽 위의 이름 칩을 가리지 않게), 높이는 화면 비율
+            ah = int(oh * AV_RATIO)
+            aw = int(av.size[0] * ah / av.size[1])
+            _paste_rgba(out, av.resize((aw, ah), Image.LANCZOS), ow - aw - int(ow * 0.05), y0 - ah + int(ah * AV_OVERLAP), al)
     if o.end_card and t >= t1 - 2.3:
         lay = card_layer(o.end_card, ow, oh)
         k = min(1.0, (t - (t1 - 2.3)) / 0.3)

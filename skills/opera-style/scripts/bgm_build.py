@@ -16,14 +16,19 @@ bgm_plan.json
   {"xfade": 3.0, "intro_fade": 2.0, "outro_fade": 3.0,
    "cues": [{"id": "c1", "start": 0.0, "end": 41.2, "type": "aria"|"mood", "title": "...", "composer": "...", "mood": "tense",
              "file": "bgm/c1.mp3", "from": 0.0, "license": "PD/CC0/CC-BY/생성/사용자제공", "source": "URL 또는 설명",
-             "gain_db": 0, "duck": "light"|"strong"|"none", "scenes": ["S1","S2"]}]}
+             "gain_db": 0, "duck": "light"|"strong"|"none", "scenes": ["S1","S2"],
+             "year": 1914, "restore": "auto"|"none"|"light"|"strong"}]}
   type aria  : 유명 아리아의 저작권 없는 음원(없으면 사용자에게 요청). 길이가 모자라면 끝에서 부드럽게 사라진다(반복하지 않음).
   type mood  : 음악을 새로 만들어(music_create) 깐다. 큐가 트랙보다 길면 반복(이음새 경고).
+  restore    : 오래된 녹음의 잡음(치직·클릭·럼블) 줄이기. 기본 auto = 녹음 연도(year, 없으면 제목·출처에 적힌 연도)가 1960년 이전인 aria 는 strong,
+               그 밖은 none. strong = 럼블 제거(80Hz↓) + 클릭 제거(adeclick) + 스펙트럼 잡음 12dB 감소(afftdn) + 6.5kHz↑ 차단.
+               light = 럼블·클릭 제거 + 7kHz↑ 차단. 소리가 먹먹하면 light 로 낮출 것. (시험: 1911·1914년 녹음에서 strong 선택됨)
   start/end  : 영상 시각. 이웃 큐는 xfade/2 만큼 겹쳐 이어진다. 큐 사이에 빈 구간이 있으면 음악이 완전히 사라졌다가 다시 들어온다.
 """
 import argparse
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -31,6 +36,25 @@ SR = 44100
 LUFS = {"aria": -22.0, "mood": -27.0}         # 큐 기준 소리 크기(음성은 보통 -18 안팎): 배경은 음성보다 한참 작게, 아리아는 조금 크게
 DUCK = {"strong": (0.02, 10.0), "light": (0.04, 3.5)}   # 음성이 나올 때 낮춤: (문턱, 비율)
 MIN_KBPS, MIN_SR = 96, 32000
+OLD_BEFORE = 1960                              # 이 해보다 이전 녹음이면 restore auto 가 strong
+RESTORE = {
+    "light": "highpass=f=80,adeclick=t=2:w=55:o=75,lowpass=f=7000",
+    "strong": "highpass=f=80,adeclick=t=2:w=55:o=75,afftdn=nr=12:nf=-45:tn=1,lowpass=f=6500",
+}
+
+
+def restore_mode(c):
+    """큐의 잡음 정리 단계: none|light|strong. auto 는 1960년 이전 aria 만 strong."""
+    m = (c.get("restore") or "auto").lower()
+    if m in ("none", "light", "strong"):
+        return m
+    if c.get("type") != "aria":
+        return "none"
+    y = c.get("year")
+    if not y:
+        found = re.findall(r"(?<!\d)(1[89]\d\d|20[0-2]\d)(?!\d)", " ".join(str(c.get(k) or "") for k in ("title", "license", "source")))
+        y = int(found[0]) if found else None
+    return "strong" if y and int(y) < OLD_BEFORE else "none"
 OK_LIC = ("PD", "CC0", "CC-BY", "CC BY", "생성", "사용자", "public domain", "퍼블릭", "공개")
 
 
@@ -143,6 +167,8 @@ def check_plan(plan, base):
         if pr["sr"] < MIN_SR or (lossy and pr["kbps"] and pr["kbps"] < MIN_KBPS):
             problems.append((c, f"{tag}: 음질 낮음 ({pr['sr']}Hz, {pr['kbps']}kbps) — 기준 {MIN_SR}Hz/{MIN_KBPS}kbps 이상"))
         avail = pr["dur"] - float(c.get("from", 0))
+        if restore_mode(c) != "none":
+            notes.append(f"{tag}: 오래된 녹음 → 잡음 정리 '{restore_mode(c)}' 자동 적용 (끄려면 restore: none, 먹먹하면 light)")
         if c["type"] == "aria" and avail < span - 0.5:
             notes.append(f"{tag}: 음원 {avail:.0f}초 < 장면 {span:.0f}초 → 음원이 끝나면 부드럽게 사라짐")
         if c["type"] == "mood" and avail < span - 0.5:
@@ -205,7 +231,9 @@ def build_filter(plan, total, voice_delay):
         lufs = LUFS.get(c["type"], LUFS["mood"])
         thr, ratio = DUCK.get(c.get("duck", "strong"), DUCK["strong"])
         f0 = float(c.get("from", 0))
-        chain = (f"[{i + 1}:a]atrim=start={f0:.3f}:duration={span:.3f},asetpts=PTS-STARTPTS,"
+        rm = restore_mode(c)
+        rs = RESTORE[rm] + "," if rm in RESTORE else ""
+        chain = (f"[{i + 1}:a]atrim=start={f0:.3f}:duration={span:.3f},asetpts=PTS-STARTPTS,{rs}"
                  f"aformat=sample_rates={SR}:channel_layouts=stereo,loudnorm=I={lufs}:TP=-2:LRA=11,aformat=sample_rates={SR}:channel_layouts=stereo,"
                  f"volume={float(c.get('gain_db', 0)):.1f}dB,afade=t=in:st=0:d={fi:.3f}:curve=qsin,afade=t=out:st={max(0.0, span - fo):.3f}:d={fo:.3f}:curve=qsin,"
                  f"adelay={int(round(st * 1000))}|{int(round(st * 1000))},apad=whole_dur={total:.3f}")
