@@ -144,6 +144,8 @@ Draw a NEW character in exactly the same art style as the reference images (a jo
 
 ### 8-0. 세로 쇼츠·구간 렌더 (script-shorts 스킬이 부름)
 `scripts/shorts_kit.py` 가 예제 영상 코드(`last_leaf`·`rigoletto`·`traviata`)에 붙어 있다. `python make_show.py render [draft] --range T0 T1 --aspect 9:16 --out FILE [--part 1/8] [--title 문구] [--end-card 문구]` 로 **세로 쇼츠 한 편**을 뽑고, `test --aspect 9:16 [시각…]` 으로 세로 미리보기(`preview/grid_v.jpg`)를 본다. 가로 무대를 9:16 가상 카메라로 비추며 말하는 인물을 따라가고, 자막은 세로용으로 따로 크게 올린다. 새 영상 코드는 `frame(t, subs=True)` + `focus(t)` + `sub_for(t)` 를 같은 식으로 만들어 쓴다. 대본·쇼츠 분할·투트랙 진행은 `script-shorts` 스킬.
+- **화자 전환 버벅임 방지 (2026-12 사용자 지적, 투란도트 마무리편):** ① 카메라는 `kit.smooth` 가 아니라 `kit.ease_focus(t, [(말 시작 영상 시각, cx), …])` 로 — 말하기 1초 전부터 1.3초에 걸쳐 S자로 옮긴다(계단식 목표를 `smooth` 로 따르면 순간 1800px/s 로 튀었고, `ease_focus` 는 280px/s). ② 포즈·좌우 방향이 바뀔 때 한 프레임에 끊지 말고 **0.2초 동안 새 모습을 앞 모습 위로 겹쳐 올린다**(앞 모습 alpha 1 → 그 위에 새 모습 alpha 0→1, 방향 전환도 같은 상태표 `(포즈, flip)` 로). ③ 인물이 화면에 들어올 땐 화면 밖(x+500 이상)에서 걸어 들어오게 한다(가장자리에서 갑자기 나타나지 않게). ④ 점검: 렌더한 mp4 의 프레임 간 평균 차이(`cv2.absdiff`)가 장면 전환·커튼 말고는 중앙값의 약 20배를 넘지 않는지 본다.
+- 세로 자막 띠가 인물 몸통을 가리면 쇼 코드에서 `kit.SUB_Y = 0.74` 로 내린다(기본 0.66).
 
 ### 8-1. 진행 순서: 스크린샷 → 초안 → 고화질 (반드시 이 순서)
 1. **스크린샷 약 10장 먼저.** `python make_show.py test <시각들>` 로 전체 흐름을 덮는 프레임 **10장 내외**(도입·핵심 장면·감정 전환·결말 포함, 한 구간에 몰리지 않게)를 뽑아 격자 1~2장 또는 개별 이미지로 `SendUserFile` 한다. 배치·비율·가림·포즈·자막을 직접 열어 확인한 뒤 보고한다. 피드백은 한 번에 한 단계씩 반영하고 스크린샷을 다시 보여 준다. **승인 전에는 렌더링을 시작하지 않는다.**

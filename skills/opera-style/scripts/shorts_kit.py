@@ -33,6 +33,9 @@ FONT_CANDIDATES = [HERE.parent / "fonts" / "NanumBarunpenB.ttf", "C:/Windows/Fon
                    "C:/Windows/Fonts/malgunbd.ttf", "/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf"]
 
 
+SUB_Y = 0.66   # 세로 자막 띠 위치(화면 높이 비율). 인물 몸통을 가리면 쇼 코드가 kit.SUB_Y = 0.74 처럼 내린다(맨 아래 15%는 비워 둠)
+
+
 class Opts:
     mode = "test"
     draft = False
@@ -89,6 +92,20 @@ def smooth(fn, t, tau=0.4, span=1.4, step=0.1):
         den += w
         k += step
     return num / den
+
+
+def ease_focus(t, targets, lead=1.0, dur=1.3):
+    """세로 카메라 가운데 x 를 '말하기 전에 미리, 천천히(S자)' 옮긴다 — 화자가 바뀔 때 휙 튀는 버벅임 방지.
+    targets: [(그 화자 말이 시작되는 영상 시각, cx), ...] 시간순. 새 화자 말 시작 lead 초 전부터 dur 초에 걸쳐 다음 cx 로 이동.
+    (kit.smooth 는 계단 모양 목표를 따라가면 순간 속도가 매우 커서 — 시험에서 최대 1850px/s — 화자 전환이 버벅였다. 이 함수는 283px/s 로 내려갔다)
+    focus(t) 안에서:  return kit.ease_focus(t, [(SEGS[i][0] + OFF, FOCUS_X[i]) for i in range(len(SEGS))])"""
+    x = float(targets[0][1])
+    for (_, c0), (ts, c1) in zip(targets, targets[1:]):
+        if c1 == c0:
+            continue
+        u = min(1.0, max(0.0, (t - (ts - lead)) / dur))
+        x += (c1 - c0) * u * u * (3 - 2 * u)
+    return x
 
 
 def crop_window(cx, zoom, W, H):
@@ -224,7 +241,7 @@ def compose_vertical(img, t, t0, t1, o, ow, oh, focus_fn, sub_fn, W):
         name, color, text, al = sb[:4]
         av = sb[4] if len(sb) > 4 else None                 # 선택: 말하는 인물의 아바타(RGBA, 머리~어깨 컷아웃)
         lay = sub_layer(name or "", tuple(color), text, ow)
-        y0 = int(oh * 0.66)
+        y0 = int(oh * SUB_Y)
         _blend(out, lay, y0, al)
         if av is not None:
             aw = int(ow * 0.20)
