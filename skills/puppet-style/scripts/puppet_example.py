@@ -3,7 +3,7 @@
 python puppet.py test   → 장면별 대표 프레임 PNG (preview/)
 python puppet.py render → puppet_show.mp4 (음악·자막 포함)
 """
-import sys, math, random, subprocess, pathlib
+import sys, os, math, random, subprocess, pathlib, json
 import numpy as np
 import cv2
 from PIL import Image, ImageDraw, ImageFont
@@ -11,7 +11,9 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = pathlib.Path(__file__).parent
 W, H, FPS = 1280, 720, 30
 DY = 0          # 자막 띠에 발이 가리지 않게 모든 컷아웃을 위로 올림
-AUDIO = ROOT / "bgm.mp3"
+BGM_MIX = ROOT / "bgm_mix.wav"     # scripts/bgm_build.py mix 가 만든 '장면별 음악 이어 붙임' (있으면 이것을 쓴다)
+AUDIO = BGM_MIX if BGM_MIX.exists() else ROOT / "bgm.mp3"   # bgm.mp3 = 예전 방식(곡 하나 통째로, 짧은 시험용)
+VOICE = ROOT / "voice.wav"         # 있으면 음악 위에 섞는다 (영상 길이는 음악 파일 길이 = bgm_mix 의 total)
 
 # ----------------------------------------------------------------- 에셋
 _RAW = {}
@@ -620,6 +622,9 @@ def scene8(c, t, T):
 
 SCENES = [scene1, scene2, scene3, scene4, scene5, scene6, scene7, scene8]
 WEIGHTS = [1.0, 1.1, 1.0, 0.9, 1.1, 1.1, 1.0, 1.25]
+# 장면마다 음악(SCENES 와 같은 순서). 분위기가 바뀌는 장면에서 음악도 바뀌고, 같은 값이 이어지면 한 곡으로 이어진다.
+#   {"type":"mood","mood":"..."} 새로 만들 분위기 음악 | {"type":"aria"|"song","composer":..,"title":..} 이름 있는 곡(저작권 없는 음원만) | {"type":"none"}
+MUSIC = [{"type": "mood", "mood": "calm, gentle opening"}] * 3 + [{"type": "mood", "mood": "playful, bouncy"}] * 3 + [{"type": "mood", "mood": "warm, resolving ending"}] * 2
 SUBS = [
     '옛날 옛날, 빨간 망토를 입은 꼬마 아가씨가 살았어요.\n엄마가 말했어요. "할머니께 쿠키를 갖다 드리렴."',
     '꼬마 아가씨는 콧노래를 부르며 숲길을 걸었어요.\n꽃도 나비도 반갑게 인사를 건넸지요.',
@@ -702,10 +707,29 @@ def finish(c, t, D, starts, durs, sublayers):
     return np.clip(c, 0, 255).astype(np.uint8)
 
 
+def audio_in(D):
+    """음악 + (voice.wav 가 있으면) 음성. bgm_mix.wav 는 장면별 페이드로 이미 이어져 있고 음성 아래로 낮춰져 있으므로 그대로,
+    bgm.mp3(예전 방식)는 처음·끝만 페이드한다."""
+    mus = "anull" if AUDIO == BGM_MIX else f"afade=t=in:st=0:d=1,afade=t=out:st={D-3:.2f}:d=3"
+    if not VOICE.exists():
+        return ["-i", str(AUDIO), "-af", mus]
+    return ["-i", str(AUDIO), "-i", str(VOICE), "-filter_complex",
+            f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,{mus}[m];[2:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=whole_dur={D:.3f}[v];"
+            f"[m][v]amix=inputs=2:normalize=0:duration=first[a]", "-map", "0:v", "-map", "[a]"]
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "test"
-    D = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(AUDIO)]).decode().strip())
+    if os.environ.get("TOTAL"):          # 음악을 만들기 전(times 모드): 영상 전체 길이를 직접 지정  예) TOTAL=480 python puppet_example.py times
+        D = float(os.environ["TOTAL"])
+    else:
+        D = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(AUDIO)]).decode().strip())
     starts, durs = build_timeline(D)
+    if mode == "times":      # 장면 시각표 → bgm_build.py scenes 의 입력
+        json.dump({"total": round(D, 2), "scenes": [{"id": f"scene{i + 1}", "start": round(starts[i], 2), "end": round(starts[i] + durs[i], 2), "music": MUSIC[i]}
+                                                    for i in range(len(SCENES))]}, open(ROOT / "scene_times.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        print("scene_times.json 저장 (총", round(D, 1), "초)")
+        return
     sublayers = [sub_layer(s) for s in SUBS]
     if mode == "test":
         (ROOT / "preview").mkdir(exist_ok=True)
@@ -729,7 +753,7 @@ def main():
     vopt = ["-vf", "scale=640:360", "-crf", "30", "-preset", "veryfast"] if draft else ["-crf", "21"]
     aopt = ["-b:a", "40k", "-ar", "32000", "-ac", "1"] if draft else ["-b:a", "128k", "-ar", "44100", "-ac", "2"]
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-           "-i", str(AUDIO), "-af", f"afade=t=in:st=0:d=1,afade=t=out:st={D-3:.2f}:d=3", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+           *audio_in(D), "-c:v", "libx264", "-pix_fmt", "yuv420p",
            "-profile:v", "main", "-level", "4.0", *vopt, "-c:a", "aac", *aopt,
            "-movflags", "+faststart", "-t", f"{D:.3f}", str(out)]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)

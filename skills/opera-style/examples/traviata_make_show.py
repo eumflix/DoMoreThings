@@ -1206,7 +1206,7 @@ def render_chunk(args):
 def main():
     o = kit.parse(sys.argv[1:])
     kw = dict(frame_fn=frame, T=T_TOTAL, W=W, H=H, FPS=FPS, voice=AUD / "voice.wav", audio_delay=0.0, focus_fn=focus,
-              sub_fn=sub_for_kit, default_out=ROOT / "traviata_short.mp4", root=ROOT)
+              sub_fn=sub_for_kit, bgm=AUD / "bgm_mix.wav", default_out=ROOT / "traviata_short.mp4", root=ROOT)
     if o.mode == "test" and o.aspect == "9:16":                      # 세로 쇼츠 미리보기
         kit.preview(o, times=[float(x) for x in o.rest] or [5.0, 20.0, 31.0, 44.0, 60.0, 90.0, 120.0, 150.0], **kw)
         return
@@ -1242,8 +1242,8 @@ def main():
     lst.write_text("\n".join(f"file '{o.as_posix()}'" for o in outs), encoding="utf-8")
     draft = bool(os.environ.get("DRAFT"))
     out = pathlib.Path(o.out) if o.out else ROOT / ("traviata_draft.mp4" if draft else "traviata.mp4")
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(AUD / "voice.wav"),
-                    "-af", f"apad=whole_dur={T_TOTAL:.3f}", "-c:v", "copy", "-c:a", "aac", "-b:a", "40k" if draft else "160k", "-ar", "32000" if draft else "44100", "-ac", "1" if draft else "2",
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), ] + kit.audio_args(AUD / "voice.wav", 0.0, T_TOTAL, AUD / "bgm_mix.wav") + [
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "40k" if draft else "160k", "-ar", "32000" if draft else "44100", "-ac", "1" if draft else "2",
                     "-movflags", "+faststart", "-t", f"{T_TOTAL:.3f}", str(out)], check=True)
     print("saved", out)
 

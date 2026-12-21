@@ -92,6 +92,14 @@ def analyze(sc, sps=SPS):
             err.append(f"장면 {sid}: 대사가 없습니다")
         if s.get("beat") and s["beat"] not in BEATS:
             warn.append(f"장면 {sid}: beat '{s['beat']}' 는 {'/'.join(BEATS)} 중 하나여야 합니다")
+        mu = s.get("music")
+        if mu is not None:
+            if not isinstance(mu, dict) or mu.get("type") not in ("aria", "mood", "none"):
+                err.append(f"장면 {sid}: music 은 {{\"type\": \"aria\"|\"mood\"|\"none\", ...}} 형태여야 합니다")
+            elif mu["type"] == "aria" and not (mu.get("title") and mu.get("composer")):
+                err.append(f"장면 {sid}: music.type=aria 는 composer 와 title 이 필요합니다")
+            elif mu["type"] == "mood" and not mu.get("mood"):
+                err.append(f"장면 {sid}: music.type=mood 는 mood(분위기 한 줄)가 필요합니다")
         who = set()
         tot = 0.0
         for ln in s["lines"]:
@@ -199,6 +207,9 @@ def cmd_md(sc):
                 o.append("다루는 것: " + ", ".join({**PRO_TOPICS, **EPI_TOPICS}.get(x, x) for x in tp))
             if s.get("card"):
                 o.append(f"화면 카드: {s['card']}")
+            mu = s.get("music")
+            if isinstance(mu, dict) and mu.get("type") in ("aria", "mood"):
+                o.append("음악: " + (f"아리아 — {mu.get('composer', '')} 「{mu.get('title', '')}」" if mu["type"] == "aria" else f"분위기 — {mu.get('mood', '')}"))
             o.append("")
             for ln in s["lines"]:
                 d = f" {ln['dir']}" if ln.get("dir") else ""

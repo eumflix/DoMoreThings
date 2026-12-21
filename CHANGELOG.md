@@ -1,5 +1,10 @@
 # 변경 내역
 
+## 1.2.2
+- 오페라 스타일 BGM: 장면별 아리아(저작권 없는 연주만, 못 찾거나 음질·권리 불량이면 `bgm_request.md` 로 사용자에게 요청) + 분위기 음악(music_create) 자동 배치. `opera-style/scripts/bgm_build.py plan|check|mix`: 큐끼리 겹쳐 페이드로 이어 붙이고, 음성이 나오면 자동으로 낮춤. 쇼츠 구간 렌더는 가장자리 페이드 자동. 대본 장면에 `music` 칸 추가. 문서 `opera-style/reference/bgm.md`.
+- 퍼펫스타일도 곡 하나 통째 대신 **장면별 음악 배치**: `puppet-style/scripts/bgm_build.py`(오페라와 같은 도구, `scenes` 명령으로 장면 시각표 입력), 예제에 `MUSIC` 칸·`times` 모드·`bgm_mix.wav` 사용. 기존 `bgm.mp3` 한 곡 방식은 짧은 시험용으로 남김.
+  · 시험: 합성 음원으로 plan·check(음질 불량 걸러냄)·mix·구간 렌더 확인. **실제 아리아 음원 검색·받기, 실제 music_create 음악, 귀로 듣는 확인은 하지 못함.**
+
 ## 1.2.1
 - **opera-style 세로 쇼츠: 화자 전환 버벅임 수정 도구.** (사용자 지적: "쇼츠에서 비디오 전환시 버벅임")
   · `scripts/shorts_kit.py`: `ease_focus()` 추가 — 말하기 전에 미리 S자로 카메라를 옮김(예전 `smooth` 는 계단식 목표를 따라가며 최대 1850px/s 로 튐 → 283px/s). 세로 자막 띠 위치 변수 `SUB_Y`(기본 0.66, 기본 동작 그대로) 추가.

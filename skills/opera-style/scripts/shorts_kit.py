@@ -270,7 +270,18 @@ def sizes(o, W, H):
     return (640, 360) if o.draft else (W, H)
 
 
-def run(o, *, frame_fn, T, W, H, FPS, voice, audio_delay=0.0, focus_fn=None, sub_fn=None, default_out=None, **_):
+def audio_args(voice, delay, T, bgm=None):
+    """전체 길이 렌더용 ffmpeg 오디오 입력 인자: 음성(+ bgm_mix.wav 가 있으면 섞음)."""
+    ms = int(round(delay * 1000))
+    vf = (f"adelay={ms}|{ms}," if ms else "") + f"apad=whole_dur={T:.3f}"
+    if bgm and pathlib.Path(bgm).exists():
+        return ["-i", str(voice), "-i", str(bgm), "-filter_complex",
+                f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,{vf}[v];[2:a]apad=whole_dur={T:.3f}[b];[v][b]amix=inputs=2:normalize=0:duration=first[a]",
+                "-map", "0:v", "-map", "[a]"]
+    return ["-i", str(voice), "-af", vf]
+
+
+def run(o, *, frame_fn, T, W, H, FPS, voice, audio_delay=0.0, focus_fn=None, sub_fn=None, default_out=None, bgm=None, **_):
     """o.range(없으면 전체)를 o.aspect 로 렌더링해 mp4 로 저장. 성공 0."""
     t0, t1 = (o.range if o.range else (0.0, T))
     t1 = min(t1, T)
@@ -283,8 +294,20 @@ def run(o, *, frame_fn, T, W, H, FPS, voice, audio_delay=0.0, focus_fn=None, sub
     venc = (["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "fast", "-b:v", "260k" if o.aspect == "9:16" else "190k", "-maxrate", "400k", "-bufsize", "800k"]
             if o.draft else ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-profile:v", "main", "-level", "4.0", "-crf", "21"])
     aenc = (["-c:a", "aac", "-b:a", "48k", "-ar", "32000", "-ac", "1"] if o.draft else ["-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2"])
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{ow}x{oh}", "-r", str(FPS), "-i", "-",
-           "-i", str(voice), "-af", af] + venc + aenc + ["-movflags", "+faststart", "-t", f"{D:.3f}", str(out)]
+    ain = ["-i", str(voice), "-af", af]
+    if bgm and pathlib.Path(bgm).exists():          # bgm_build.py mix 가 만든 bgm_mix.wav (영상 시각 기준, 음성 아래로 이미 낮춰져 있음)
+        fi = 0.6 if t0 > 0.05 else 0.0               # 쇼츠를 구간으로 자를 때만 가장자리를 부드럽게
+        fo = 0.9 if t1 < T - 0.05 else 0.0
+        bf = f"atrim=start={t0:.3f}:duration={D:.3f},asetpts=PTS-STARTPTS,apad=whole_dur={D:.3f}"
+        if fi:
+            bf += f",afade=t=in:st=0:d={fi}:curve=qsin"
+        if fo:
+            bf += f",afade=t=out:st={max(0.0, D - fo):.3f}:d={fo}:curve=qsin"
+        vf = (f"adelay={ms}|{ms}," if ms else "") + f"atrim=start={t0:.3f}:duration={D:.3f},asetpts=PTS-STARTPTS,apad=whole_dur={D:.3f}"
+        ain = ["-i", str(voice), "-i", str(bgm), "-filter_complex",
+               f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,{vf}[v];[2:a]{bf}[b];[v][b]amix=inputs=2:normalize=0:duration=first[a]", "-map", "0:v", "-map", "[a]"]
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{ow}x{oh}", "-r", str(FPS), "-i", "-"] \
+          + ain + venc + aenc + ["-movflags", "+faststart", "-t", f"{D:.3f}", str(out)]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     k0, k1 = int(round(t0 * FPS)), int(round(t1 * FPS))
     try:

@@ -25,6 +25,7 @@ Python 표준 라이브러리 + ffmpeg 만 쓴다. 그림·음성은 Studio MCP(
 1. **입력 받기.** 사용자가 준 제목·한두 줄을 그대로 쓴다. 빠진 건 **묻지 말고 기본값**을 정하고 보고에 적는다:
    롱폼 목표 길이(기본: 쇼츠 4~8편 × 약 50초), 그림체(기본: 미정 → 렌더 때 opera-style / puppet-style 중 고름), 등장인물 수(2~4명).
 2. **오페라(또는 `frame: opera`)면 틀부터 잡는다:** 막 열리기 전 해설(프롤로그: 작품 소개·작곡가·알아두면 좋은 것·관전 포인트)과 막 닫힌 뒤 해설(에필로그: 내용 마무리·작곡가의 일생·극과 이은 짧은 마무리)을 **반드시** 넣는다 → `reference/script_form.md` '오페라 틀'. 사실은 확실한 것만 쓰고 모르면 `WebSearch` 로 확인한다.
+2-0. **오페라는 장면마다 `music`**(그 장면의 유명 아리아 또는 분위기)을 적는다. 아리아 음원은 저작권 없는 연주만 쓰고, 없으면 사용자에게 파일을 요청한다 → `opera-style/reference/bgm.md`.
 2-1. **쇼츠 구성표.** 이야기를 쇼츠 단위(편)로 나눠 편마다 `title` · `hook`(첫 3초) · 끝맺음(`cliff` 또는 `resolve`) · `end_card` 를 정한다 → `reference/shorts_rules.md`.
 3. **대본 쓰기 → `script.json`** (`reference/script_form.md`). 대사는 구어체(짧은 문장·추임새·`...` 호흡). 장면마다 `short`(몇 번 쇼츠), `beat`, `emotion` 을 적는다.
 4. **점검:** `python scripts/script_plan.py check script.json` — ❌ 는 반드시 고치고, ⚠️ 는 고치거나 이유를 한 줄로 적는다. 시간은 **어림**(초당 5음절)이다.

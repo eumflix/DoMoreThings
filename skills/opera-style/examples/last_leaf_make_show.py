@@ -433,7 +433,7 @@ def main():
     mode = o.mode
     ts = (0.5, 1.8, 4.0, 8.0, 11.0, 14.5, 17.5, 21.0, 24.0, 27.0, 28.6)
     kw = dict(frame_fn=frame, T=T, W=W, H=H, FPS=FPS, voice=VOICE, audio_delay=OFF, focus_fn=focus, sub_fn=sub_for,
-              default_out=ROOT / "last_leaf.mp4", root=ROOT)
+              bgm=ROOT / "bgm_mix.wav", default_out=ROOT / "last_leaf.mp4", root=ROOT)
     if mode == "test" and o.aspect == "9:16":                       # 세로 쇼츠 미리보기
         kit.preview(o, times=[float(x) for x in o.rest] or list(ts), **kw)
         return
@@ -454,7 +454,7 @@ def main():
     n = int(T * FPS)
     ms = int(OFF * 1000)
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-           "-i", str(VOICE), "-af", f"adelay={ms}|{ms},apad=whole_dur={T:.3f},volume=1.0",
+           ] + kit.audio_args(VOICE, OFF, T, ROOT / "bgm_mix.wav") + [
            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-profile:v", "main", "-level", "4.0", "-crf", "21",
            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-movflags", "+faststart", "-t", f"{T:.3f}", str(out)]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)

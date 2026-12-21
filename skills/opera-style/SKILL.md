@@ -139,6 +139,9 @@ Draw a NEW character in exactly the same art style as the reference images (a jo
 - 영상: `examples/last_leaf_make_show.py`(대화) 또는 `rigoletto_make_show.py`(독백)를 새 폴더로 복사 → 에셋 번호·포즈 표·대사·배치 숫자만 교체 → `python make_show.py test` → 확대 확인 → `render` 백그라운드 → `SendUserFile`.
 - 처음부터 끝까지 재생해 본 게 아니면 "미리보기 프레임으로 확인했다"고 말한다.
 
+### 8-000. BGM (아리아 + 분위기 음악)
+오페라는 장면별로 음악이 다르다: 유명 아리아가 있으면 **저작권 없는 연주**를 깔고(못 찾거나 음질·권리가 나쁘면 곡명만 명시하고 사용자에게 파일 요청), 그 밖의 긴장·슬픔 등은 `music_create` 로 만들어 깐다. 큐끼리는 겹쳐서 페이드로 이어지고 음성이 나오면 자동으로 낮아진다. 순서·규칙은 `reference/bgm.md`, 도구는 `scripts/bgm_build.py plan|check|mix`.
+
 ### 8-00. 스크린샷 자체 점검 (보내기 전 필수)
 스크린샷을 사용자에게 보내기 전에 `reference/preview_checklist.md` 의 항목을 **프레임을 열어 보며** 스스로 점검한다(자막 아바타 누락 같은 빠뜨림 방지). `python scripts/preview_audit.py sheet|init|verify <preview폴더>` — `verify` 가 통과해야 보낸다. ❌ 는 고쳐서 다시 찍고(승인 없이 최대 2번), 보고에 '자체 점검 N항목, 고친 것 M' 한 줄을 붙인다. 사용자가 새로 지적한 것은 체크리스트 '과거 지적' 표에 추가한다.
 

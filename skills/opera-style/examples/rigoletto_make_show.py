@@ -289,7 +289,7 @@ def main():
     mode = o.mode
     ts = [OFF + (a + b) / 2 for a, b, _ in LINES] + [OFF + LIGHTNING[0], OFF + POSES[1][0] + 0.3, OFF + POSES[3][0] + 0.3]
     kw = dict(frame_fn=frame, T=T, W=W, H=H, FPS=FPS, voice=VOICE, audio_delay=OFF, focus_fn=focus, sub_fn=sub_for,
-              default_out=ROOT / "rigoletto_curse.mp4", root=ROOT)
+              bgm=ROOT / "bgm_mix.wav", default_out=ROOT / "rigoletto_curse.mp4", root=ROOT)
     if mode == "test" and o.aspect == "9:16":                       # 세로 쇼츠 미리보기
         kit.preview(o, times=[float(x) for x in o.rest] or sorted(ts), **kw)
         return
@@ -310,7 +310,7 @@ def main():
     n = int(T * FPS)
     ms = int(OFF * 1000)
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-           "-i", str(VOICE), "-af", f"adelay={ms}|{ms},apad=whole_dur={T:.3f}",
+           ] + kit.audio_args(VOICE, OFF, T, ROOT / "bgm_mix.wav") + [
            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-profile:v", "main", "-level", "4.0", "-crf", "21",
            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-movflags", "+faststart", "-t", f"{T:.3f}", str(out)]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)

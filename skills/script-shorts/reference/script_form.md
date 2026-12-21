@@ -18,6 +18,7 @@
 | `frame` | `opera` 로 적으면 **프롤로그·에필로그 필수**(아래 '오페라 틀')를 `check` 가 강제한다 |
 | `scenes[].part` | `prologue`(막 열리기 전) · `play`(본극, 기본) · `epilogue`(막 닫힌 뒤). 순서는 프롤로그 → 본극 → 에필로그 |
 | `scenes[].topic` | 프롤로그·에필로그가 다루는 것(아래 표). 문자열 하나 또는 목록 |
+| `scenes[].music` | 장면 음악. `{"type":"aria","composer":"..","title":".."}` · `{"type":"mood","mood":"분위기 한 줄"}` · `{"type":"none"}`. 오페라는 아리아가 있는 장면에 꼭 적는다(`opera-style/reference/bgm.md`) |
 | `scenes[].card` | 닫힌 커튼 앞에 올릴 화면 카드 설명(제목·작곡가·핵심 낱말 큰 글자 등). **AI 그림이 아니라 코드로 만든 카드**(opera-style 사용자 선호) |
 
 `beat`: `hook`(쇼츠 첫 장면) · `setup` · `rise` · `turn` · `climax` · `resolve`(끝맺음) · `cliff`(다음 편이 궁금하게 끊기).

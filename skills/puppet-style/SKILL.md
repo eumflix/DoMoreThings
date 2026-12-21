@@ -51,7 +51,13 @@ scripts/  chroma_cut.py(단색 배경 누끼) defringe.py(테두리·틈 정리)
 - 결과물: `assets/<시트>/NN.png`(투명, 여백 없음) + 번호표 한 줄씩(`girl: 1 서기, 2 걷기 …`).
 
 ## 4. 음성·음악·자막
-- **음악(배경음)**: `music_create`(구글 Flow Music). 프롬프트에 시간대별 구성·악기·`instrumental only, no vocals`. 길이가 영상 전체 길이를 정하고 장면 길이는 `WEIGHTS` 로 나눈다. Studio 1.0.8 이하는 저장 단계에서 막힘 → 1.0.9 이상.
+- **음악(배경음) — 곡 하나를 통째로 깔지 않는다. 장면(분위기) 전환에 맞춰 배치한다.** (짧은 시험 영상만 `bgm.mp3` 한 곡도 허용)
+  1. 장면마다 `MUSIC[i]` 에 분위기를 적는다(`{"type":"mood","mood":"..."}`, 이름 있는 곡이면 `{"type":"song","composer":..,"title":..}` 저작권 없는 음원만, 없음 `{"type":"none"}`). 같은 분위기가 이어지는 장면은 한 곡으로 이어진다. 긴 영상은 분위기 4~6종이면 충분하다 — 분위기별로 한 곡씩 만들어 여러 장면에 다시 쓴다.
+  2. 영상 전체 길이를 정한다(음성이 있으면 음성 길이 + 앞뒤 여유, 없으면 원하는 길이). `TOTAL=<초> python puppet_example.py times` → `scene_times.json`.
+  3. `python scripts/bgm_build.py scenes scene_times.json` → `bgm_plan.json`(큐 = 분위기가 이어지는 장면 묶음, 영상 시각).
+  4. 분위기마다 `music_create`(구글 Flow Music, 프롬프트에 구성·악기·`instrumental only, no vocals`, **큐 길이 이상**)로 만들어 `file` 칸에 넣고 `license: "생성"`. 곡이 큐보다 짧으면 반복(이음새)되니 길게 만든다. Studio 1.0.8 이하는 저장 단계에서 막힘 → 1.0.9 이상.
+  5. `bgm_build.py check bgm_plan.json` → `bgm_build.py mix bgm_plan.json [--voice voice.wav] --total <초>` → `bgm_mix.wav`. 있으면 영상 코드가 알아서 쓴다. 큐 사이는 3초 겹쳐 페이드로 이어지고, 음성이 있으면 음성 아래로 자동으로 낮아진다. 자세한 규칙은 opera-style 의 `reference/bgm.md` 와 같다.
+  6. 보고에 큐 표(구간·분위기·곡)를 붙이고, 귀로 듣지 못했으면 '측정으로 확인'이라고 쓴다.
 - **내레이션·대사**: 타입캐스트가 연결돼 있으면 먼저 "타입캐스트로 할까요?" 묻고, 아니면 제미나이 TTS(`gemini_tts_create` 독백 / `gemini_dialogue_create` 대화). 구어체 대본으로 다듬는다. 음성이 있으면 **음성 길이·타이밍(`timing.json`)이 영상 길이와 장면 전환을 정한다**(음악 대신 음성이 기준).
 - **자막**: 글꼴 `malgunbd.ttf`(또는 사용자가 고른 글꼴), 글자 테두리 + 반투명 띠, 2줄 이내, 페이드 인·아웃. 자막이 음성과 어긋난다는 말이 나오면 사용자에게 어긋나는 시각을 받아 고친다.
 
