@@ -139,6 +139,12 @@ Draw a NEW character in exactly the same art style as the reference images (a jo
 - 영상: `examples/last_leaf_make_show.py`(대화) 또는 `rigoletto_make_show.py`(독백)를 새 폴더로 복사 → 에셋 번호·포즈 표·대사·배치 숫자만 교체 → `python make_show.py test` → 확대 확인 → `render` 백그라운드 → `SendUserFile`.
 - 처음부터 끝까지 재생해 본 게 아니면 "미리보기 프레임으로 확인했다"고 말한다.
 
+### 8-00. 스크린샷 자체 점검 (보내기 전 필수)
+스크린샷을 사용자에게 보내기 전에 `reference/preview_checklist.md` 의 항목을 **프레임을 열어 보며** 스스로 점검한다(자막 아바타 누락 같은 빠뜨림 방지). `python scripts/preview_audit.py sheet|init|verify <preview폴더>` — `verify` 가 통과해야 보낸다. ❌ 는 고쳐서 다시 찍고(승인 없이 최대 2번), 보고에 '자체 점검 N항목, 고친 것 M' 한 줄을 붙인다. 사용자가 새로 지적한 것은 체크리스트 '과거 지적' 표에 추가한다.
+
+### 8-0. 세로 쇼츠·구간 렌더 (script-shorts 스킬이 부름)
+`scripts/shorts_kit.py` 가 예제 영상 코드(`last_leaf`·`rigoletto`·`traviata`)에 붙어 있다. `python make_show.py render [draft] --range T0 T1 --aspect 9:16 --out FILE [--part 1/8] [--title 문구] [--end-card 문구]` 로 **세로 쇼츠 한 편**을 뽑고, `test --aspect 9:16 [시각…]` 으로 세로 미리보기(`preview/grid_v.jpg`)를 본다. 가로 무대를 9:16 가상 카메라로 비추며 말하는 인물을 따라가고, 자막은 세로용으로 따로 크게 올린다. 새 영상 코드는 `frame(t, subs=True)` + `focus(t)` + `sub_for(t)` 를 같은 식으로 만들어 쓴다. 대본·쇼츠 분할·투트랙 진행은 `script-shorts` 스킬.
+
 ### 8-1. 진행 순서: 스크린샷 → 초안 → 고화질 (반드시 이 순서)
 1. **스크린샷 약 10장 먼저.** `python make_show.py test <시각들>` 로 전체 흐름을 덮는 프레임 **10장 내외**(도입·핵심 장면·감정 전환·결말 포함, 한 구간에 몰리지 않게)를 뽑아 격자 1~2장 또는 개별 이미지로 `SendUserFile` 한다. 배치·비율·가림·포즈·자막을 직접 열어 확인한 뒤 보고한다. 피드백은 한 번에 한 단계씩 반영하고 스크린샷을 다시 보여 준다. **승인 전에는 렌더링을 시작하지 않는다.**
 2. **초안 렌더링(저화질).** 승인 후 `python make_show.py render draft` (640×360, 영상 190kbps, 음성 모노 40k, 약 25MB). 보내고 피드백(타이밍·자막·포즈)을 받아 필요하면 초안을 다시 만든다. 긴 극은 `Pool(14)` 병렬로 약 30분 → 백그라운드.

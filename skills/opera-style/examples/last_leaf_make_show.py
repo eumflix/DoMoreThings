@@ -1,6 +1,9 @@
 ﻿"""마지막 잎새 (소녀 존시 + 할아버지 화가) 인형극.
 python make_show.py test   → preview/ 프레임 + grid
 python make_show.py render → last_leaf.mp4
+python make_show.py render [draft] --range T0 T1 --aspect 9:16 --out FILE [--part 1/8] [--title 문구] [--end-card 문구]
+                           → 세로 쇼츠 (scripts/shorts_kit.py, render_dual.py 가 부르는 '렌더 계약')
+python make_show.py test --aspect 9:16 [시각…] → 세로 미리보기 preview/grid_v.jpg
 """
 import sys, math, wave, json, subprocess, pathlib
 import numpy as np
@@ -41,6 +44,7 @@ def pop(t, t0, dur=0.4):
 sys.path.insert(0, r"C:\Users\USER\.claude\skills\opera-style\scripts")
 from defringe import defringe          # 흰 테두리 + 안쪽 흰 틈(gaps) 제거
 from stage_curtain import Curtain
+import shorts_kit as kit                   # 세로 쇼츠·구간(--range) 렌더 공통 도구
 
 
 class Spr:
@@ -315,11 +319,39 @@ def comp(canvas, sp, x, y, rot=0.0, ax=0.0, ay=0.0, shadow=None):
     canvas[:] = canvas * (1 - a) + out[..., :3]
 
 
+# ------------------------------------------------------------ 세로 쇼츠용: 카메라 초점·세로 자막
+FOCUS_X = {"G": 430, "H": 770}            # 인물이 화면에 서 있는 x (침대 위 소녀 / 서 있는 할아버지)
+
+
+def _speaker_at(t):
+    """지금(또는 방금까지) 말한 사람. 첫 대사 전에는 첫 화자."""
+    v, cur = t - OFF, SEGS[0][2]
+    for s in SEGS:
+        if s[0] - 0.15 <= v:
+            cur = s[2]
+    return cur
+
+
+def focus(t):
+    return kit.smooth(lambda tt: FOCUS_X[_speaker_at(tt)], t, tau=0.35)
+
+
+def sub_for(t):
+    """세로 자막: (이름, RGB 색, 대사, 투명도) 또는 None"""
+    for a, b, spk, text in SUBS:
+        a0, b0 = SEGS[a][0] + OFF - 0.1, SEGS[b][1] + OFF + 0.3
+        if a0 <= t <= b0:
+            nm, bgr = NAME[spk]
+            return nm, (bgr[2], bgr[1], bgr[0]), text, min(1, (t - a0) / 0.15) * min(1, (b0 - t) / 0.2)
+    return None
+
+
 # ------------------------------------------------------------ 한 프레임
 SH_BACK = (20, -8, 7, 0.34)          # 뒤 벽에 비치는 그림자 (오른쪽 위로 살짝 + 부드럽게)
 
 
-def frame(t):
+def frame(t, subs=True):
+    """subs=False 는 세로 쇼츠용(자막은 shorts_kit 이 세로용으로 따로 올림)."""
     c = ROOM.copy()
     v = t - OFF
     tm = TM["dur"]
@@ -383,6 +415,8 @@ def frame(t):
     STAGE.draw(c, open_frac, t)
     # 자막
     for (a, b, _, _), lay in zip(SUBS, SUBL):
+        if not subs:
+            break
         a0, b0 = SEGS[a][0] + OFF - 0.1, SEGS[b][1] + OFF + 0.3
         if a0 <= t <= b0:
             al = lay[..., 3:4] / 255.0 * min(1, (t - a0) / 0.15) * min(1, (b0 - t) / 0.2)
@@ -395,10 +429,18 @@ rng_d = np.random.RandomState(3).rand(16, 3)
 
 
 def main():
-    mode = sys.argv[1] if len(sys.argv) > 1 else "test"
+    o = kit.parse(sys.argv[1:])
+    mode = o.mode
+    ts = (0.5, 1.8, 4.0, 8.0, 11.0, 14.5, 17.5, 21.0, 24.0, 27.0, 28.6)
+    kw = dict(frame_fn=frame, T=T, W=W, H=H, FPS=FPS, voice=VOICE, audio_delay=OFF, focus_fn=focus, sub_fn=sub_for,
+              default_out=ROOT / "last_leaf.mp4", root=ROOT)
+    if mode == "test" and o.aspect == "9:16":                       # 세로 쇼츠 미리보기
+        kit.preview(o, times=[float(x) for x in o.rest] or list(ts), **kw)
+        return
+    if mode == "render" and (o.draft or o.out or o.range or o.aspect != "16:9"):   # draft·구간·세로·출력 경로 지정
+        sys.exit(kit.run(o, **kw))
     if mode == "test":
         (ROOT / "preview").mkdir(exist_ok=True)
-        ts = (0.5, 1.8, 4.0, 8.0, 11.0, 14.5, 17.5, 21.0, 24.0, 27.0, 28.6)
         for tt in ts:
             cv2.imwrite(str(ROOT / "preview" / f"f{tt:04.1f}.jpg"), frame(tt), [cv2.IMWRITE_JPEG_QUALITY, 88])
         ims = [cv2.resize(cv2.imread(str(ROOT / "preview" / f"f{tt:04.1f}.jpg")), (640, 360)) for tt in ts]

@@ -96,7 +96,7 @@ def main():
     else:
         problems.append("Claude Code 가 없어 등록을 건너뛰었습니다.")
 
-    step("6/6 스킬 설치 (opera-style, puppet-style)")
+    step("6/6 스킬 설치 (opera-style, puppet-style, script-shorts)")
     try:
         from modules import skills_sync  # noqa: E402
         res = skills_sync.ensure(log=print)

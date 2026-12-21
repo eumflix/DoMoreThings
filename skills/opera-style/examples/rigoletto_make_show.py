@@ -1,6 +1,9 @@
 ﻿"""리골레토 — 만토바 공작에게 퍼붓는 저주 (약 23초 인형극).
 python make_show.py test   → preview/ 프레임 + grid.jpg
 python make_show.py render → rigoletto_curse.mp4
+python make_show.py render [draft] --range T0 T1 --aspect 9:16 --out FILE [--part 1/8] [--title 문구] [--end-card 문구]
+                           → 세로 쇼츠 (scripts/shorts_kit.py, render_dual.py 가 부르는 '렌더 계약')
+python make_show.py test --aspect 9:16 [시각…] → 세로 미리보기 preview/grid_v.jpg
 """
 import sys, math, wave, json, subprocess, pathlib
 import numpy as np
@@ -10,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, r"C:\Users\USER\.claude\skills\opera-style\scripts")
 from defringe import defringe
 from stage_curtain import Curtain
+import shorts_kit as kit                   # 세로 쇼츠·구간(--range) 렌더 공통 도구
 
 ROOT = pathlib.Path(__file__).parent
 W, H, FPS = 1280, 720, 30
@@ -224,8 +228,22 @@ def env_at(v):
     return float(ENV[k]) if 0 <= k < len(ENV) else 0.0
 
 
+# ------------------------------------------------------------ 세로 쇼츠용 (독백: 인물 한 명이라 카메라는 그 자리에 고정)
+def focus(t):
+    return 560
+
+
+def sub_for(t):
+    """세로 자막: (이름, RGB 색, 대사, 투명도) 또는 None"""
+    for a, b, text in LINES:
+        a0, b0 = a + OFF - 0.1, b + OFF + 0.3
+        if a0 <= t <= b0:
+            return "리골레토", (255, 210, 150), text, min(1, (t - a0) / 0.15) * min(1, (b0 - t) / 0.15)
+    return None
+
+
 # ------------------------------------------------------------ 한 프레임
-def frame(t):
+def frame(t, subs=True):
     c = np.empty((H, W, 3), np.float32)
     v = t - OFF
     draw_bg(c, t, v)
@@ -256,6 +274,8 @@ def frame(t):
     open_frac = sm(t / 1.3) * (1 - sm((t - (T - 1.3)) / 1.2))
     STAGE.draw(c, open_frac, t)
     for (a, b, _), lay in zip(LINES, SUBL):
+        if not subs:
+            break
         a0, b0 = a + OFF - 0.1, b + OFF + 0.3
         if a0 <= t <= b0:
             al = lay[..., 3:4] / 255.0 * min(1, (t - a0) / 0.15) * min(1, (b0 - t) / 0.15)
@@ -265,10 +285,18 @@ def frame(t):
 
 
 def main():
-    mode = sys.argv[1] if len(sys.argv) > 1 else "test"
+    o = kit.parse(sys.argv[1:])
+    mode = o.mode
+    ts = [OFF + (a + b) / 2 for a, b, _ in LINES] + [OFF + LIGHTNING[0], OFF + POSES[1][0] + 0.3, OFF + POSES[3][0] + 0.3]
+    kw = dict(frame_fn=frame, T=T, W=W, H=H, FPS=FPS, voice=VOICE, audio_delay=OFF, focus_fn=focus, sub_fn=sub_for,
+              default_out=ROOT / "rigoletto_curse.mp4", root=ROOT)
+    if mode == "test" and o.aspect == "9:16":                       # 세로 쇼츠 미리보기
+        kit.preview(o, times=[float(x) for x in o.rest] or sorted(ts), **kw)
+        return
+    if mode == "render" and (o.draft or o.out or o.range or o.aspect != "16:9"):   # draft·구간·세로·출력 경로 지정
+        sys.exit(kit.run(o, **kw))
     if mode == "test":
         d = ROOT / "preview"; d.mkdir(exist_ok=True)
-        ts = [OFF + (a + b) / 2 for a, b, _ in LINES] + [OFF + LIGHTNING[0], OFF + POSES[1][0] + 0.3, OFF + POSES[3][0] + 0.3]
         ims = []
         for tt in sorted(ts):
             im = frame(tt)

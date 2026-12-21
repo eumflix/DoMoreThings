@@ -1,5 +1,15 @@
 # 변경 내역
 
+## 1.2.0
+- **새 스킬 `script-shorts`: 대본 + 쇼츠 + 투트랙 렌더.** `skills/script-shorts/` (설치·업데이트 때 `~/.claude/skills` 로 자동 설치).
+  · 제목·한두 줄만 주면 정해진 폼(`script.json`: 인물표·쇼츠 구성표·장면·대사·감정선)으로 대본을 씀. 처음부터 쇼츠 N편이 이어 붙으면 롱폼이 되도록 편마다 훅·끝맺음(cliff/resolve)·다음 편 예고(end_card)를 정하고 시간을 배분.
+  · `scripts/script_plan.py`: `check`(시간 배분·구조 점검) · `md`(사용자에게 보여 줄 폼) · `flat`(대사 순서 목록). `scripts/shorts_split.py`: 실제 음성 길이(timing.json)로 쇼츠별 자르는 시각 계산. `scripts/render_dual.py`: 쇼츠(9:16) N편 + 롱폼(16:9) 렌더, `native`(세로 구도로 다시 그림) / `crop`(롱폼을 흐린 배경 위에 얹어 자름) 두 모드.
+  · 스크린샷 자체 점검: `opera-style/reference/preview_checklist.md`(항목표) + `scripts/preview_audit.py`(sheet/init/verify). 보내기 전 항목마다 ✅/❌ 와 근거(프레임 시각)를 적어야 통과. 세로 자막에도 아바타 지원(shorts_kit `sub_fn` 5번째 값).
+  · 오페라 틀: `frame: "opera"` 대본은 프롤로그(막 열리기 전: 작품 소개·작곡가·알아두면 좋은 것·관전 포인트)와 에필로그(막 닫힌 뒤: 내용 마무리·작곡가의 일생·극과 이은 마무리)가 없으면 `check` 가 오류를 냄. 장면 `part`(prologue/play/epilogue)·`topic`·`card` 칸, 예시 `examples/demo_opera_script.json`.
+  · 쇼 코드가 지킬 '렌더 계약'(`render --range T0 T1 --aspect 9:16 --out …`)과 참고 구현 `examples/mini_make_show.py`(ffmpeg 만 씀), 쇼츠 3편짜리 예시 대본 `examples/demo_script.json` 포함.
+  · opera-style: `scripts/shorts_kit.py`(세로 9:16 가상 카메라 + 세로용 큰 자막 + 구간 렌더) 추가, 예제 영상 코드 3개(`last_leaf`·`rigoletto`·`traviata`)에 `--range/--aspect/--out/--part/--title/--end-card`, `test --aspect 9:16` 적용. `last_leaf`·`rigoletto` 는 `render draft`(저화질)도 이제 됨.
+- 실제 확인: 예시 대본으로 대본 점검 → 데모 음성 → 쇼츠 분할 → 투트랙 렌더(native·crop)까지, 생성된 mp4 의 해상도·길이·프레임 확인. **못 본 것**: 실제 인형·배경 에셋으로 세로 쇼츠를 뽑는 것(에셋이 없는 PC 라 예제 코드는 문법 검사와 공통 도구(가짜 무대) 시험까지만), 실제 TTS 음성으로 한 전 과정.
+
 ## 1.1.8
 - **AI 스튜디오(제미나이 TTS) 로그인이 안 돼 있을 때 크롬 창을 알아서 꺼내 줌.** 예전에는 오류 문구만 나오고 Claude 가 show_browser 를 불러야 했음.
   · `modules/gemini_web.py` `ensure_login`: 구글 로그인 화면에 걸리면 저장된 계정 자동 선택 → 안 되면 자동화용 크롬 창을 화면에 꺼내고 최대 90초 기다림(비밀번호·인증번호는 입력하지 않음). 로그인되면 창을 다시 숨김.

@@ -1,7 +1,10 @@
 ﻿"""라 트라비아타 인형극 영상.
 python make_show.py test     → preview/ 프레임 + grid.jpg
 python make_show.py render   → traviata.mp4 (여러 프로세스로 나눠 그린 뒤 이어 붙임)
-환경변수 VIOLETTA=fem(기본, 여성형 얼굴) | a(기존)
+python make_show.py render [draft] --range T0 T1 --aspect 9:16 --out FILE [--part 1/8] [--title 문구] [--end-card 문구]
+                             → 세로 쇼츠/구간 렌더 (scripts/shorts_kit.py). 시각은 이 영상의 시각(timeline.json 기준)
+python make_show.py test --aspect 9:16 [시각…] → 세로 미리보기 preview/grid_v.jpg
+환경변수 VIOLETTA: 이 파일에서는 현재 쓰이지 않는다(비올레타 시트는 SHEET 에 고정: ch_violetta_a_key). 얼굴을 바꾸려면 SHEET·AV_SHEET 의 폴더 이름을 바꾼다
 """
 import sys, os, math, json, subprocess, pathlib, wave, re, functools
 import numpy as np
@@ -12,6 +15,7 @@ ROOT = pathlib.Path(__file__).parent
 sys.path.insert(0, r"C:\Users\USER\.claude\skills\opera-style\scripts")
 sys.path.insert(0, str(ROOT))
 from stage_curtain import Curtain
+import shorts_kit as kit                   # 세로 쇼츠·구간(--range) 렌더 공통 도구
 import story
 
 W, H, FPS = 1280, 720, 30
@@ -937,7 +941,26 @@ def to_screen(x, y, cam):
     return (x - cx) * z + 640, (y - cy) * z + 360
 
 
-def frame(t):
+def focus(t):
+    """세로 쇼츠 카메라: 말하는 사람이 화면에 서 있는 x (말하는 사람이 없으면 화면 가운데). 카메라(camera)가 이미 부드러워서 그대로 씀."""
+    spk = speaker_at(t)
+    x = actor_state(spk, t)[0] if spk else None
+    if x is None:
+        return 640
+    return min(max(to_screen(x, 0, camera(t))[0], 0), W)
+
+
+def sub_for_kit(t):
+    """세로 자막: (이름, RGB 색, 대사, 투명도, 아바타) 또는 None  (가로 자막 sub_for 와 같은 대사·시각·아바타)"""
+    sb = sub_for(t)
+    if not sb:
+        return None
+    spk, text, al = sb
+    return (story.NAMES[spk] if spk else ""), (BAR_STYLE[spk][0] if spk else (255, 226, 150)), text, al, (avatar(spk) if spk else None)
+
+
+def frame(t, subs=True):
+    """subs=False 는 세로 쇼츠용(자막은 shorts_kit 이 세로용으로 따로 올림)."""
     c = np.zeros((H, W, 3), np.float32)
     cam = camera(t)
     _m0 = MONEY[0][0]
@@ -1142,7 +1165,7 @@ def frame(t):
             draw_card(c, pic, t, a, b, idx)
 
     # 자막
-    sb = sub_for(t)
+    sb = sub_for(t) if subs else None
     if sb:
         spk_, text, al_ = sb
         y0, band = sub_band(spk_, text)
@@ -1181,8 +1204,16 @@ def render_chunk(args):
 
 
 def main():
-    mode = sys.argv[1] if len(sys.argv) > 1 else "test"
-    if len(sys.argv) > 2 and sys.argv[2] == "draft":
+    o = kit.parse(sys.argv[1:])
+    kw = dict(frame_fn=frame, T=T_TOTAL, W=W, H=H, FPS=FPS, voice=AUD / "voice.wav", audio_delay=0.0, focus_fn=focus,
+              sub_fn=sub_for_kit, default_out=ROOT / "traviata_short.mp4", root=ROOT)
+    if o.mode == "test" and o.aspect == "9:16":                      # 세로 쇼츠 미리보기
+        kit.preview(o, times=[float(x) for x in o.rest] or [5.0, 20.0, 31.0, 44.0, 60.0, 90.0, 120.0, 150.0], **kw)
+        return
+    if o.mode == "render" and kit.wants(o, T_TOTAL):                 # 세로 또는 일부 구간 (전체 가로는 아래 병렬 경로)
+        sys.exit(kit.run(o, **kw))
+    mode = o.mode
+    if o.draft:
         os.environ["DRAFT"] = "1"
     if mode == "test":
         (ROOT / "preview").mkdir(exist_ok=True)
@@ -1210,7 +1241,7 @@ def main():
     lst = tmp / "list.txt"
     lst.write_text("\n".join(f"file '{o.as_posix()}'" for o in outs), encoding="utf-8")
     draft = bool(os.environ.get("DRAFT"))
-    out = ROOT / ("traviata_draft.mp4" if draft else "traviata.mp4")
+    out = pathlib.Path(o.out) if o.out else ROOT / ("traviata_draft.mp4" if draft else "traviata.mp4")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(AUD / "voice.wav"),
                     "-af", f"apad=whole_dur={T_TOTAL:.3f}", "-c:v", "copy", "-c:a", "aac", "-b:a", "40k" if draft else "160k", "-ar", "32000" if draft else "44100", "-ac", "1" if draft else "2",
                     "-movflags", "+faststart", "-t", f"{T_TOTAL:.3f}", str(out)], check=True)
