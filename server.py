@@ -87,6 +87,11 @@ if not config.MOCK:          # Claude 가 도구를 잊지 않게 전역 메모�
         cc_memory.ensure()
     except Exception:
         pass
+    try:                      # 저장소의 skills/ (opera-style·puppet-style)를 ~/.claude/skills 에 설치·갱신 (바뀐 게 없으면 그대로)
+        from modules import skills_sync
+        skills_sync.ensure()
+    except Exception:
+        pass
 
 
 def _client_ok(ctx):

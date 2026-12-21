@@ -115,6 +115,11 @@ claude mcp add studio-mock --scope user -e STUDIO_MOCK=1 -- py -3 C:\studio_mcp\
 - 영상 + 참조 이미지(소재 모드)는 검증됨. 첫 프레임 지정(프레임 모드에 이미지 넣기)은 아직 지원 안 함
 - `show_browser` 의 화면 밖 이동이 Windows 에서 막히는 경우 → 가상 데스크톱(Win+Ctrl+D)으로 옮겨 두면 됨
 
+## 스킬 동봉 (opera-style, puppet-style)
+저장소의 `skills/` 폴더에 인형극 제작 스킬 두 개가 들어 있고, **INSTALL.bat / UPDATE.bat / Claude Code 시작 때 `~/.claude/skills` 에 자동 설치·갱신**됩니다.
+- `opera-style`: 음플릭스 [10분오페라] 그림체(키 이미지 포함) + 긴 극 제작 전 과정.
+- `puppet-style`: 그림체 자유 퍼펫·컷아웃 (에셋 → 누끼 → 음성·자막 → 영상). 진행은 '스크린샷 약 10장 → 초안 저화질 → 고화질'.
+- 같은 이름의 스킬이 이미 있으면 `~/.claude/skills_backup/` 에 백업한 뒤 바꿉니다. 스킬을 고치려면 저장소의 `skills/` 를 고쳐 올리면 다른 PC 가 UPDATE 로 받습니다.
 ## 폴더 구성
 | 파일 | 설명 |
 |---|---|
