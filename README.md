@@ -115,8 +115,12 @@ claude mcp add studio-mock --scope user -e STUDIO_MOCK=1 -- py -3 C:\studio_mcp\
 - 영상 + 참조 이미지(소재 모드)는 검증됨. 첫 프레임 지정(프레임 모드에 이미지 넣기)은 아직 지원 안 함
 - `show_browser` 의 화면 밖 이동이 Windows 에서 막히는 경우 → 가상 데스크톱(Win+Ctrl+D)으로 옮겨 두면 됨
 
-## 스킬 동봉 (opera-style, puppet-style, script-shorts)
-저장소의 `skills/` 폴더에 제작 스킬 세 개가 들어 있고, **INSTALL.bat / UPDATE.bat / Claude Code 시작 때 `~/.claude/skills` 에 자동 설치·갱신**됩니다.
+## 귀 MCP 동봉 (소리 분석)
+`ear_mcp/` 에 들어 있습니다. 용량이 커서(약 2.2GB) 자동으로 깔지 않으니, 필요한 PC 에서 `INSTALL_EAR.bat` 을 더블클릭하세요.
+이미 설치한 PC 는 UPDATE 때 코드만 새것으로 바뀝니다(모델·전용 파이썬은 그대로).
+
+## 스킬 동봉 (opera-style, puppet-style, script-shorts, stop-motion)
+저장소의 `skills/` 폴더에 제작 스킬 네 개가 들어 있고, **INSTALL.bat / UPDATE.bat / Claude Code 시작 때 `~/.claude/skills` 에 자동 설치·갱신**됩니다.
 - `opera-style`: 음플릭스 [10분오페라] 그림체(키 이미지 포함) + 긴 극 제작 전 과정.
 - `puppet-style`: 그림체 자유 퍼펫·컷아웃 (에셋 → 누끼 → 음성·자막 → 영상). 진행은 '스크린샷 약 10장 → 초안 저화질 → 고화질'.
 - `script-shorts`: 제목·한두 줄 → 폼에 맞춘 대본(`script.json`) → 쇼츠 N편으로 쪼갤 걸 전제로 한 시간 배분 → 쇼츠(세로) 각각 + 롱폼(가로) 투트랙 렌더. "○○ 대본 써줘", "쇼츠로 나눠 줘"처럼 말하면 됩니다.

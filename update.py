@@ -17,16 +17,9 @@ def main():
     print("필요한 패키지 확인 중...")
     subprocess.call([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
                      "-r", str(Path(__file__).parent / "requirements.txt")])
-    try:                      # 새로 받은 skills/ 를 ~/.claude/skills 에 반영 (새 버전의 코드를 다시 불러서 씀)
-        import importlib
-        import config
-        importlib.reload(config)
-        from modules import skills_sync
-        importlib.reload(skills_sync)
-        print("스킬 확인 중...")
-        skills_sync.ensure(log=print)
-    except Exception as e:
-        print(f"[알림] 스킬 설치는 건너뛰었습니다 ({e}). Claude Code 를 다시 켜면 자동으로 시도합니다.")
+    # 새로 받은 코드로 마무리 (스킬 반영 · 귀 MCP 갱신). 따로 실행해야 방금 받은 새 코드가 쓰임
+    if subprocess.call([sys.executable, str(Path(__file__).parent / "post_update.py")]) != 0:
+        print("[알림] 스킬이나 귀 MCP 일부를 갱신하지 못했습니다. 위 내용을 확인해 주세요.")
     print(f"\n완료: v{old} → v{new}. Claude Code 를 껐다 켜면 새 버전이 적용됩니다.")
     return 0
 

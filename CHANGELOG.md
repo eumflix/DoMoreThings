@@ -1,5 +1,11 @@
 # 변경 내역
 
+## 1.3.0
+- **스톱모션 스킬(`stop-motion`) 추가.** 지금까지 계정 플러그인으로만 있어 PC 마다 있거나 없었음. 이제 다른 스킬처럼 설치·업데이트 때 `~/.claude/skills` 로 들어감.
+- **귀 MCP(소리 분석)를 이 저장소에서 관리**: `ear_mcp/`. 이미 설치한 PC 는 업데이트 때 코드만 바뀌고(모델·전용 파이썬은 그대로, 바뀐 파일은 `_backup/`), 새로 설치하려면 `INSTALL_EAR.bat`(약 2.2GB).
+- 업데이트 마무리를 `post_update.py` 로 분리: 방금 받은 새 코드로 스킬·귀 MCP 를 반영.
+- `puppet-style` 설명문의 따옴표 오류 수정(머리글을 YAML 로 읽지 못하던 문제).
+
 ## 1.2.3
 - **펠트 스타일(옵션) 추가 — opera-style 과 puppet-style 둘 다.** 사용자가 "펠트"를 말할 때만 쓰는 납작 펠트 컷아웃 그림체. `opera-style/reference/felt_style.md` = `puppet-style/felt/felt_style.md`(같은 내용), 질감 참조 `keys/felt/felt_ref.png`(opera)·`felt/felt_ref.png`(puppet), 완성 예 `opera-style/examples/barber_felt_make_show.py`(세비야의 이발사 40초, 가로·세로 쇼츠). 3D 플러시는 거절된 방향으로 기록.
 - **오래된 음원 잡음 정리 자동.** `bgm_build.py`(opera·puppet 같은 파일) 큐에 `restore`(auto|none|light|strong)·`year` 칸 추가. 기본 auto = 1960년 이전 녹음 aria 는 `strong`(럼블 제거·클릭 제거·잡음 12dB 감소·6.5kHz↑ 차단), 그 밖은 처리 없음. `check` 가 적용 사실을 알림. 문서 `opera-style/reference/bgm.md` 에 '오래된 녹음의 잡음' 절.

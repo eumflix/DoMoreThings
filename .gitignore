@@ -5,3 +5,13 @@ data/
 outputs/
 diagnose/
 .claude/settings.local.json
+# 귀 MCP: 설치 때 받는 것·결과물 (약 2.2GB, 저장소에 넣지 않음)
+ear_mcp/bin/
+ear_mcp/models/
+ear_mcp/.venv/
+ear_mcp/python/
+ear_mcp/.cache/
+ear_mcp/out/
+ear_mcp/yt_tmp/
+ear_mcp/_backup/
+ear_mcp/.req_ok
