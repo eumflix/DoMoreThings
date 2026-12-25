@@ -43,6 +43,15 @@ def _digest(d):
     return h.hexdigest()
 
 
+def _digest_dst(d):
+    h = hashlib.sha1()
+    for p in _files(d):
+        if p.name != MARK:
+            h.update(str(p.relative_to(d)).replace("\\", "/").encode("utf-8"))
+            h.update(p.read_bytes())
+    return h.hexdigest()
+
+
 def _localize(text, home):
     """C:\\Users\\USER (또는 C:/Users/USER) → 이 PC 의 사용자 폴더 (슬래시 모양은 원문 유지)."""
     fwd = str(home).replace("\\", "/")
@@ -61,9 +70,14 @@ def install_one(src, dst_base, home, backup_base):
     if dst.exists() and mark.exists() and mark.read_text(encoding="utf-8").split("\n")[0] == digest:
         return "same"
     existed = dst.exists()
+    edited = False
     if existed:
+        old = mark.read_text(encoding="utf-8").split("\n") if mark.exists() else []
+        edited = len(old) < 3 or not old[2] or old[2] != _digest_dst(dst)     # 깔아 준 뒤 이 PC 에서 고쳤나 (표식이 없으면 알 수 없어 고친 것으로 봄)
         backup_base.mkdir(parents=True, exist_ok=True)
         bak = backup_base / f"{name}.{time.strftime('%Y%m%d_%H%M%S')}"
+        while bak.exists():
+            bak = bak.with_name(bak.name + "_")
         shutil.copytree(dst, bak)
         shutil.rmtree(dst)
     for p in _files(src):
@@ -80,7 +94,9 @@ def install_one(src, dst_base, home, backup_base):
             out.write_bytes(new.encode("utf-8"))      # 줄바꿈·BOM 은 원문 그대로 (바이트 단위로 씀)
         else:
             shutil.copy2(p, out)
-    mark.write_text(digest + "\n" + config.VERSION + "\n", encoding="utf-8")
+    mark.write_text(digest + "\n" + config.VERSION + "\n" + _digest_dst(dst) + "\n", encoding="utf-8")
+    if edited:
+        return f"updated (이 PC 에서 고친 내용이 있었다면 여기 보관: {bak})"
     return "updated" if existed else "installed"
 
 

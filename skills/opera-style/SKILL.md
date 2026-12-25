@@ -1,6 +1,6 @@
 ---
 name: opera-style
-description: 음플릭스 [10분오페라] 그림체(이현도 선생님 관절 종이인형 스타일)로 캐릭터·소품·배경을 만들고, 투명 PNG 로 잘라 인형극 mp4(음성·자막·무대 커튼 포함)까지 이 스킬 하나로 만든다. 구글 Flow 생성에 '키 이미지'(원본 인형 얼굴·전신·체형별)를 항상 붙이고, 원본 PPT 에서 잰 비율·그림자 규칙, 누끼(흰 조각) 정리, 겹치는 레이어 규칙, 제미나이 TTS 음성, 영상 코드 틀이 모두 들어 있다. '오페라 그림체', '내 그림체로', '10분오페라 캐릭터', '음플릭스 스타일', '인형극 만들어줘' 요청에 쓴다. 다른 스킬(puppet-assets/puppet-show)은 필요 없다.
+description: 음플릭스 [10분오페라] 그림체(이현도 선생님 관절 종이인형 스타일)로 캐릭터·소품·배경을 만들고, 투명 PNG 로 잘라 인형극 mp4(음성·자막·무대 커튼 포함)까지 이 스킬 하나로 만든다. 구글 Flow 생성에 '키 이미지'(원본 인형 얼굴·전신·체형별)를 항상 붙이고, 원본 PPT 에서 잰 비율·그림자 규칙, 누끼(흰 조각) 정리, 겹치는 레이어 규칙, 제미나이 TTS 음성, 영상 코드 틀이 모두 들어 있다. '오페라 그림체', '내 그림체로', '10분오페라 캐릭터', '음플릭스 스타일' 요청에 쓴다. 그림체 말 없이 '인형극 만들어줘'라고만 하면 이 스킬이 아니라 puppet-style 을 쓴다.
 ---
 
 # 10분오페라 인형극 만들기 (오페라 스타일 하나로)
@@ -41,7 +41,7 @@ reference/            body_types.md(PPT 분석·체형표·체형 문구) show_p
   - 새 캐릭터(제로베이스): `[face.png, body.png, types/<체형>.png]` + 의상·머리는 글로. **여성은 face.png 대신 `keys/female/f8.png`(+f2.png)를 얼굴 기준으로** (아래 '여성 캐릭터' 항목).
   - 이미 확정된 캐릭터의 다른 포즈: `[얼굴 기준(여성 f8.png / 젊은 남자 m2.png / 노인 face.png), types/<체형>.png, 그 캐릭터의 확정 그림]`.
   - **예전 그림체로 만든 시트를 참조로 걸면 그 얼굴이 키 이미지보다 강하게 따라온다.** 그림체를 바꿀 때는 예전 시트를 빼고 제로베이스로.
-  - 몸 각도는 두고 얼굴·모델링만 바로잡을 때: `[face.png(1번째), 각도를 가진 시트(2번째), types/<체형>.png]` + `Redraw ... keep the pose/angle/hair/clothes exactly, change ONLY the face and modeling to match the FIRST reference`.
+  - 몸 각도는 두고 얼굴·모델링만 바로잡을 때: `[얼굴 기준(여성 f8.png / 젊은 남자 m2.png / 노인 face.png)(1번째), 각도를 가진 시트(2번째), types/<체형>.png]` + `Redraw ... keep the pose/angle/hair/clothes exactly, change ONLY the face and modeling to match the FIRST reference`.
 - 체형 이미지의 옷·색이 따라오지 않게 `copy ONLY the body proportions from the third reference, not its clothing or colors`.
 
 ## 2. 프롬프트 틀 (영어. NEW CHARACTER 만 바꿈)
@@ -77,7 +77,7 @@ Draw a NEW character in exactly the same art style as the reference images (a jo
    - 몸: 머리 크기 대비 키(포즈 간 ±10% 이내), 팔다리 굵기, 신발, 그림 질감(종이 그림자·윤곽선·사실적 음영)
    - 포즈별 머리 폭·키를 실제로 재서 표로 적고(스프라이트 bbox), 중앙값에서 크게 벗어난 포즈를 찾는다.
    - **다른 캐릭터와도 비교한다:** 같은 장면에 나올 캐릭터끼리 그림체(눈·질감)가 같은지, 키 이미지 얼굴과도 나란히 본다.
-   - 이질감이 있는 포즈는 **그 포즈만** 다시 생성한다: 참조 `[face.png, 같은 캐릭터의 가장 잘 나온 포즈(또는 시트), types/<체형>.png]` + `Redraw ONLY this pose; keep face, hair, clothes, proportions and rendering EXACTLY as the second reference`. 그래도 안 맞으면 시트 전체를 다시. 재생성 후 같은 검수를 반복한다(승인 없이 최대 2번, Studio 규칙).
+   - 이질감이 있는 포즈는 **그 포즈만** 다시 생성한다: 참조 `[얼굴 기준(여성 f8.png / 젊은 남자 m2.png / 노인 face.png), 같은 캐릭터의 가장 잘 나온 포즈(또는 시트), types/<체형>.png]` + `Redraw ONLY this pose; keep face, hair, clothes, proportions and rendering EXACTLY as the second reference`. 그래도 안 맞으면 시트 전체를 다시. 재생성 후 같은 검수를 반복한다(승인 없이 최대 2번, Studio 규칙).
    - **한 포즈가 2번 넘게 계속 문제면 포즈 묘사 자체가 Flow 와 안 맞는 것일 수 있다.** 바로 포기하지 말고, 같은 감정·역할을 하는 **대체 포즈**(예: 손으로 가리키기 → 손바닥 내밀기, 두 팔 번쩍 → 한 팔 번쩍, 기침 → 입에 손 대기)로 묘사를 바꿔 **최대 2번 더** 생성해 같은 검수를 한다. 대체 포즈가 통과하면 포즈 표에 "원래 N번 → 대체 포즈"로 적고 장면 연출에 맞춰 쓴다. 그래도 안 되면 그때 이유(어떤 부분이 계속 안 맞는지)와 크레딧을 말하고 승인을 요청한다.
    - 검수 결과(통과/재생성한 포즈 번호와 이유)를 사용자에게 한두 줄로 보고한다. 확신이 서지 않는 포즈는 눈감아 쓰지 않는다.
 - **수정은 한 단계씩.** 사용자가 "수정이 자꾸 극단적"이라고 했다. 요청한 부분만 고친다.

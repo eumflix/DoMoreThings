@@ -58,7 +58,16 @@ def cut(path, outdir, key="magenta", min_area=8000):
     n, lab, st, cen = cv2.connectedComponentsWithStats(hard, 8)
     keep = [j for j in range(1, n) if st[j, 4] >= min_area]
     # 읽는 순서: 위→아래 줄, 줄 안에서 왼→오
-    keep.sort(key=lambda j: (round(st[j, 1] / max(st[j, 3], 1) * 0.0 + cen[j][1] / (im.shape[0] / 3)), cen[j][0]))
+    # (예전 방식은 세로 중심을 시트 높이의 1/3 로 나눠 줄을 정해서, 한 줄 시트에서 중심이 경계 근처면 순서가 뒤섞였음 → 실제 간격으로 줄을 나눈다)
+    if keep:
+        med = float(np.median([st[j, 3] for j in keep]))
+        rows = []
+        for j in sorted(keep, key=lambda j: cen[j][1]):
+            if rows and abs(cen[j][1] - cen[rows[-1][0]][1]) < 0.5 * med:
+                rows[-1].append(j)
+            else:
+                rows.append([j])
+        keep = [j for r in rows for j in sorted(r, key=lambda j: cen[j][0])]
     # 가장자리 한 줄은 배경색이 반쯤 섞인 픽셀이라 안쪽으로 1px 깎고 살짝 부드럽게 한다
     alpha = cv2.erode(alpha, np.ones((3, 3), np.uint8), iterations=1)
     alpha = np.clip((cv2.GaussianBlur(alpha, (0, 0), 0.7) - 0.15) / 0.85, 0, 1)
