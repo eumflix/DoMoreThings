@@ -24,6 +24,10 @@ class SettingsError(RuntimeError):
     pass
 
 
+class FlowGlitch(RuntimeError):
+    """Flow 의 일시 오류 ('문제가 발생했습니다. 다시 시도해 주세요.')."""
+
+
 class PriceChanged(RuntimeError):
     """화면 금액이 승인 금액보다 큼. actual_per_item 에 화면 금액(개당)."""
     def __init__(self, actual_per_item, approved_per_item):
@@ -76,10 +80,10 @@ def _visible_last(page, s):
     return None
 
 
-def _error_count(page):
+def _error_count(page, key="error_text"):
     """화면에 보이는 실패 문구 개수 (새로 늘었는지 비교용)."""
     n = 0
-    for sel in S["error_text"]:
+    for sel in S[key]:
         for el in page.locator(sel).all():
             try:
                 n += el.is_visible()
@@ -365,6 +369,7 @@ def _wait_new_video_tiles(page, before, outputs, log):
     """새 영상 타일이 나타나고(썸네일 로드·진행률 없음) 8초간 그대로일 때까지 기다림. 새 썸네일 주소 목록을 돌려줌."""
     t0 = time.time()
     stable_since, last = None, None
+    glitch0 = _error_count(page, "glitch_text")
     while time.time() - t0 < config.FLOW_GEN_TIMEOUT:
         time.sleep(4)
         new = [s for s in _video_tiles(page) if s not in before]
@@ -379,6 +384,8 @@ def _wait_new_video_tiles(page, before, outputs, log):
                 loc = page.locator(sel)
                 if loc.count() and loc.first.is_visible():
                     raise RuntimeError("Flow 가 생성 실패를 표시했습니다: " + loc.first.inner_text()[:120])
+            if _error_count(page, "glitch_text") > glitch0:
+                raise FlowGlitch("Flow 에 잠깐 문제가 생겨 영상을 만들지 못했습니다. 다시 만들면 됩니다")
     raise TimeoutError(f"{config.FLOW_GEN_TIMEOUT}초 안에 결과가 안 나왔습니다")
 
 
@@ -615,7 +622,18 @@ def _save_image(page, src, out_base):
 
 
 def generate_image(params, out_base, approved_per_item, log=print):
-    """이미지 생성 → 파일 경로 목록. out_base: 확장자 없는 경로 (뒤에 _1, _2 …)."""
+    """이미지 생성 → 파일 경로 목록. out_base: 확장자 없는 경로 (뒤에 _1, _2 …). 일시 오류면 최대 5번까지 시도."""
+    for left in (4, 3, 2, 1, 0):
+        try:
+            return _generate_image(params, out_base, approved_per_item, log)
+        except FlowGlitch as e:
+            if not left or LAST_COST:           # 크레딧이 드는 생성은 실패도 차감되는지 몰라서 저절로 다시 만들지 않음
+                raise
+            log(f"  {e} → 다시 만드는 중 (남은 시도 {left}번)")
+            time.sleep(5)
+
+
+def _generate_image(params, out_base, approved_per_item, log):
     n = int(params.get("outputs", 1))
     ctx, page = _session(log)
     try:
@@ -633,7 +651,7 @@ def generate_image(params, out_base, approved_per_item, log=print):
                 nb.first.click()
                 browser.pause(1, 2)
             prompt = f"Generate exactly {n} image{'s' if n > 1 else ''} at {params['aspect']} aspect ratio. {prompt}"
-        err0 = _error_count(page)
+        err0, glitch0 = _error_count(page), _error_count(page, "glitch_text")
         _submit_prompt(page, prompt, log)
         t0 = time.time()
         while time.time() - t0 < config.FLOW_GEN_TIMEOUT:
@@ -647,6 +665,8 @@ def generate_image(params, out_base, approved_per_item, log=print):
                 browser.pause(2, 4)
                 return [_save_image(page, src, out_base.parent / f"{out_base.name}_{i}")
                         for i, src in enumerate(sorted(new)[:n], 1)]
+            if _error_count(page, "glitch_text") > glitch0:
+                raise FlowGlitch("Flow 에 잠깐 문제가 생겨 이미지를 만들지 못했습니다")
             if _error_count(page) > err0:       # 예전 실패 타일은 무시, 새로 생긴 실패만
                 raise RuntimeError("Flow 가 생성 실패를 표시했습니다")
         raise TimeoutError(f"{config.FLOW_GEN_TIMEOUT}초 안에 결과가 안 나왔습니다")

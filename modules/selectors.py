@@ -51,6 +51,8 @@ FLOW = {
     "result_video": "video",
     "result_image": "img",          # 새로 생긴 큰 이미지(가로세로 200px 이상)만 결과로 봄
     "error_text": ["text=/실패|오류|Failed|couldn't|policy/i"],
+    # Flow 가 잠깐 못 만든 것 (2026-12 확인: 채팅에 '문제가 발생했습니다. 다시 시도해 주세요.' + [다시 시도]). 같은 요청을 다시 보내면 됨
+    "glitch_text": ["text=/문제가 발생했습니다|Something went wrong/i"],
 }
 
 FLOWMUSIC = {
